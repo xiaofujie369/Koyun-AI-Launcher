@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Koyun AI 启动器</title>
+<style>
+:root{
+  --bg:#F1EEF0;--sidebar1:#F3DCE2;--sidebar2:#EBD2DA;--surface:#fff;--card:rgba(255,255,255,.85);
+  --field:rgba(0,0,0,.05);--hover:rgba(0,0,0,.07);--border:rgba(0,0,0,.08);
+  --ink:#1D1D1F;--sub:#6E6E73;--faint:#9A98A0;--accent:#5B6CF2;--accentSoft:#E8EBFE;
+  --ok:#1F9D55;--okSoft:#E2F4E8;--warn:#B86E00;--warnSoft:#FFF1DA;--danger:#DC3545;--dangerSoft:#FDE8EA;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#1C1B21;--sidebar1:#2B2229;--sidebar2:#251E24;--surface:#2A2A2F;--card:rgba(255,255,255,.06);
+  --field:rgba(255,255,255,.1);--hover:rgba(255,255,255,.1);--border:rgba(255,255,255,.12);
+  --ink:#F5F5F7;--sub:#A6A4AD;--faint:#7A7882;--accent:#8394FF;--accentSoft:#262B4A;
+  --ok:#4ADE80;--okSoft:#16291D;--warn:#FBBF24;--warnSoft:#3A2C12;--danger:#FF6B6B;--dangerSoft:#3A1A1E;
+}}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;font-family:"HarmonyOS Sans","Microsoft YaHei UI","PingFang SC","Segoe UI",sans-serif;font-size:14px;color:var(--ink);background:linear-gradient(135deg,#F2E6EA,#F1EFF0 50%,#DFE8F0);overflow:hidden}
+@media (prefers-color-scheme:dark){html,body{background:var(--bg)}}
+#app{display:flex;height:100%}
+nav{width:188px;flex:none;background:linear-gradient(180deg,var(--sidebar1),var(--sidebar2));padding:22px 12px;display:flex;flex-direction:column;gap:4px}
+.brand{display:flex;align-items:center;gap:10px;padding:0 8px 20px}
+.logo{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,#6A8DFA,#5B6CF2 50%,#7B5AEE);color:#fff;display:grid;place-items:center;font-weight:700;font-size:15px}
+.brand b{display:block;font-size:15px}.brand small{color:var(--sub);font-size:12px}
+nav button{all:unset;cursor:pointer;padding:10px 12px;border-radius:10px;color:var(--sub);font-size:14px}
+nav button:hover{background:var(--hover)}
+nav button.on{background:var(--surface);color:var(--ink);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+nav .spacer{flex:1}
+nav .ver{color:var(--faint);font-size:12px;padding:0 12px}
+main{flex:1;overflow:auto;padding:24px 28px}
+h1{font-size:22px;margin:0 0 4px}
+.lead{color:var(--sub);margin:0 0 18px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:18px 20px;margin-bottom:14px;backdrop-filter:blur(10px)}
+.card h2{font-size:15px;margin:0 0 12px;display:flex;align-items:center;gap:8px}
+.row{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.grow{flex:1;min-width:0}
+.muted{color:var(--sub)}.faint{color:var(--faint);font-size:12px}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600}
+.pill.ok{background:var(--okSoft);color:var(--ok)}.pill.warn{background:var(--warnSoft);color:var(--warn)}
+.pill.fail{background:var(--dangerSoft);color:var(--danger)}.pill.idle{background:var(--field);color:var(--sub)}
+.pill.run{background:var(--accentSoft);color:var(--accent)}
+.dot{width:8px;height:8px;border-radius:50%;background:currentColor}
+.btn{all:unset;cursor:pointer;padding:9px 18px;border-radius:10px;background:var(--field);font-weight:600;text-align:center;white-space:nowrap}
+.btn:hover{background:var(--hover)}
+.btn.primary{background:linear-gradient(135deg,#6A8DFA,#5B6CF2 50%,#7B5AEE);color:#fff}
+.btn.primary:hover{filter:brightness(1.06)}
+.btn.danger{background:var(--danger);color:#fff}
+.btn.small{padding:6px 12px;font-size:13px}
+.btn[disabled]{opacity:.45;pointer-events:none}
+.progs{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}
+.prog{all:unset;cursor:pointer;border:1.5px solid var(--border);border-radius:12px;padding:12px 14px;background:var(--surface)}
+.prog:hover{border-color:var(--accent)}
+.prog.on{border-color:var(--accent);background:var(--accentSoft)}
+.prog b{display:block;margin-bottom:3px}
+.prog span{font-size:12px;color:var(--sub)}
+input[type=text],select{width:100%;padding:9px 12px;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--ink);font:inherit;outline:none}
+input[type=text]:focus{border-color:var(--accent)}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;font-size:13px}
+.kv dt{color:var(--sub)}.kv dd{margin:0;word-break:break-all}
+.checks{list-style:none;margin:0;padding:0}
+.checks li{display:flex;gap:10px;padding:8px 0;border-top:1px solid var(--border);align-items:flex-start}
+.checks li:first-child{border-top:none}
+.checks .ic{width:20px;height:20px;border-radius:50%;flex:none;display:grid;place-items:center;color:#fff;font-size:12px;font-weight:700;margin-top:1px}
+.ic.ok{background:var(--ok)}.ic.warn{background:var(--warn)}.ic.fail{background:var(--danger)}
+.checks b{display:block;font-size:13px}.checks small{color:var(--sub);word-break:break-all}
+.banner{border-radius:12px;padding:12px 14px;margin-bottom:14px;font-weight:600}
+.banner.ok{background:var(--okSoft);color:var(--ok)}.banner.fail{background:var(--dangerSoft);color:var(--danger)}
+.banner.run{background:var(--accentSoft);color:var(--accent)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+td,th{padding:7px 6px;border-top:1px solid var(--border);text-align:left}
+th{color:var(--sub);font-weight:500;border-top:none}
+.log{font-family:Consolas,monospace;font-size:12px;line-height:1.7;max-height:calc(100vh - 160px);overflow:auto;white-space:pre-wrap}
+.log .error{color:var(--danger)}.log .warn{color:var(--warn)}.log .ok{color:var(--ok)}
+.hidden{display:none!important}
+.toast{position:fixed;right:20px;bottom:20px;background:var(--ink);color:var(--surface);padding:10px 16px;border-radius:10px;opacity:0;transition:opacity .2s;max-width:60%}
+.toast.show{opacity:.95}
+label.chk{display:flex;gap:8px;align-items:center;cursor:pointer}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:sp .8s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<div id="app">
+  <nav>
+    <div class="brand"><div class="logo">K</div><div><b>Koyun AI</b><small>启动器</small></div></div>
+    <button data-page="home" class="on">工作台</button>
+    <button data-page="programs">程序</button>
+    <button data-page="browser">AI 浏览器</button>
+    <button data-page="logs">日志</button>
+    <button data-page="settings">设置</button>
+    <div class="spacer"></div>
+    <div class="ver" id="ver"></div>
+  </nav>
+  <main>
+    <!-- 工作台 -->
+    <section id="page-home">
+      <h1>工作台</h1>
+      <p class="lead">先在 KoyunVPN 连接节点，再在这里检测环境并启动 AI 程序。关闭启动器会立即结束这些程序。</p>
+
+      <div class="card">
+        <h2>KoyunVPN <span id="kStatus"></span></h2>
+        <div class="muted" id="kDetail"></div>
+      </div>
+
+      <div id="sessionBanner"></div>
+
+      <div class="card" id="launchCard">
+        <h2>选择程序</h2>
+        <div class="progs" id="progList"></div>
+        <div id="projectRow" style="margin-top:14px">
+          <div class="faint" style="margin-bottom:6px">项目文件夹</div>
+          <div class="row">
+            <div class="grow"><input type="text" id="project" placeholder="选择或粘贴项目文件夹路径" list="recent"><datalist id="recent"></datalist></div>
+            <button class="btn small" id="pickFolder">浏览…</button>
+          </div>
+        </div>
+        <div class="row" style="margin-top:16px">
+          <button class="btn primary" id="launchBtn">检测并启动</button>
+          <button class="btn" id="checkBtn">只检测</button>
+          <div class="grow"></div>
+          <span id="busy" class="muted hidden"><span class="spin"></span> 正在检测…</span>
+        </div>
+      </div>
+
+      <div class="card hidden" id="runCard">
+        <h2>运行中 <span class="pill run"><span class="dot"></span><span id="runName"></span></span></h2>
+        <dl class="kv" id="runKV"></dl>
+        <div class="row" style="margin-top:14px">
+          <div class="grow"><input type="text" id="loginUrl" placeholder="粘贴登录链接，在 AI 浏览器中打开（例如 Claude Code 登录时显示的链接）"></div>
+          <button class="btn small" id="openLogin">在 AI 浏览器打开</button>
+          <button class="btn small" id="openCheck">打开检测页</button>
+          <button class="btn danger" id="stopBtn">结束会话</button>
+        </div>
+      </div>
+
+      <div class="card hidden" id="reportCard">
+        <h2>环境检测 <span id="reportFor" class="faint"></span></h2>
+        <ul class="checks" id="checks"></ul>
+      </div>
+
+      <div class="card hidden" id="hostsCard">
+        <h2>本次会话的连接</h2>
+        <table><thead><tr><th>目标</th><th>次数</th><th>失败</th></tr></thead><tbody id="hosts"></tbody></table>
+      </div>
+    </section>
+
+    <!-- 程序 -->
+    <section id="page-programs" class="hidden">
+      <h1>程序</h1>
+      <p class="lead">内置 Claude Code、Codex CLI 和 AI 浏览器，也可以添加其他命令行程序。开启「防火墙保护」后，该程序只能通过启动器联网（需要一次管理员授权）。</p>
+      <div id="progCards"></div>
+      <div class="card">
+        <h2>添加自定义程序</h2>
+        <div class="row" style="margin-bottom:10px">
+          <div class="grow"><div class="faint">名称</div><input type="text" id="cName" placeholder="例如 Gemini CLI"></div>
+        </div>
+        <div class="row" style="margin-bottom:10px">
+          <div class="grow"><div class="faint">程序路径（.exe 或 .cmd）</div><input type="text" id="cExe"></div>
+          <button class="btn small" id="cPick" style="margin-top:16px">浏览…</button>
+        </div>
+        <div class="row" style="margin-bottom:10px">
+          <div class="grow"><div class="faint">启动参数（空格分隔，可留空）</div><input type="text" id="cArgs"></div>
+        </div>
+        <div class="row" style="margin-bottom:10px">
+          <div class="grow"><div class="faint">检测网址（启动前必须能访问，例如该服务的 API 地址）</div><input type="text" id="cCheck" placeholder="https://"></div>
+          <div style="width:180px"><div class="faint">视为可达的状态码</div><input type="text" id="cCodes" value="200,401"></div>
+        </div>
+        <label class="chk" style="margin-bottom:12px"><input type="checkbox" id="cProj" checked> 需要项目文件夹</label>
+        <button class="btn primary" id="cSave">添加</button>
+      </div>
+    </section>
+
+    <!-- 浏览器 -->
+    <section id="page-browser" class="hidden">
+      <h1>AI 浏览器</h1>
+      <p class="lead">使用本机 Chrome（没有则使用 Edge）的独立配置启动，只走锁定的节点，并关闭了绕过代理的 WebRTC 和 QUIC。登录状态与平时的浏览器分开保存。</p>
+      <div class="card">
+        <h2>浏览器</h2>
+        <div class="muted" id="browserInfo"></div>
+        <div class="row" style="margin-top:14px">
+          <button class="btn primary" id="openBrowser">打开 AI 浏览器</button>
+        </div>
+        <p class="faint" style="margin-top:12px">打开后会显示 ip.net.coffee 的 Claude IP 检测页。注意：浏览器的时区跟随系统，暂时无法单独修改，请以检测页结果为准。</p>
+      </div>
+    </section>
+
+    <!-- 日志 -->
+    <section id="page-logs" class="hidden">
+      <h1>日志</h1>
+      <div class="card"><div class="log" id="log"></div></div>
+    </section>
+
+    <!-- 设置 -->
+    <section id="page-settings" class="hidden">
+      <h1>设置</h1>
+      <div class="card">
+        <h2>程序环境</h2>
+        <div class="row" style="margin-bottom:12px">
+          <div style="width:220px"><div class="faint">程序与浏览器语言</div>
+            <select id="sLang"><option value="en-US">English (US)</option><option value="en-GB">English (UK)</option><option value="ja-JP">日本語</option><option value="zh-CN">简体中文</option></select>
+          </div>
+        </div>
+        <label class="chk"><input type="checkbox" id="sTZ"> 命令行程序的时区跟随出口 IP（只影响启动的程序，不改系统时区）</label>
+      </div>
+      <div class="card">
+        <h2>KoyunVPN 连接信息</h2>
+        <div class="faint">一般不用改。留空使用默认位置</div>
+        <input type="text" id="sAPI" style="margin-top:6px">
+        <div class="faint" id="sAPIDefault" style="margin-top:6px"></div>
+      </div>
+      <button class="btn primary" id="sSave">保存</button>
+      <div class="card" style="margin-top:18px">
+        <h2>关于</h2>
+        <p class="muted" style="margin:0">Koyun AI 启动器是开源免费软件（MIT 许可）。它不提供节点，需要配合 KoyunVPN 使用；它不能保证账号安全，请遵守各 AI 服务的使用条款。</p>
+      </div>
+    </section>
+  </main>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let profiles=[],selected=localStorage.getItem('sel')||'claude-code',state=null,projectTouched=false;
+
+function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),3500)}
+async function call(fn,...a){try{return await window[fn](...a)}catch(e){toast(String(e));throw e}}
+
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));
+  document.querySelectorAll('main>section').forEach(s=>s.classList.toggle('hidden',s.id!=='page-'+b.dataset.page));
+  if(b.dataset.page==='programs')loadProfiles();
+  if(b.dataset.page==='settings')loadSettings();
+});
+
+function selProfile(){return profiles.find(p=>p.id===selected)||profiles[0]}
+
+function renderProgList(){
+  $('#progList').innerHTML=profiles.map(p=>`<button class="prog ${p.id===selected?'on':''}" data-id="${esc(p.id)}">
+    <b>${esc(p.name)}</b><span>${p.exe?(p.protected?'已开启防火墙保护':(p.kind==='browser'?'Chrome / Edge 独立配置':'已找到')):'未找到程序'}</span></button>`).join('');
+  document.querySelectorAll('.prog').forEach(b=>b.onclick=()=>{selected=b.dataset.id;localStorage.setItem('sel',selected);projectTouched=false;renderProgList();syncProject()});
+}
+function syncProject(){
+  const p=selProfile();if(!p)return;
+  $('#projectRow').classList.toggle('hidden',!p.needsProject);
+  if(!projectTouched)$('#project').value=p.lastProject||'';
+}
+
+async function loadProfiles(){
+  profiles=await call('kProfiles');
+  if(!profiles.find(p=>p.id===selected))selected=profiles[0].id;
+  renderProgList();syncProject();
+  const bi=profiles.find(p=>p.kind==='browser');
+  $('#browserInfo').textContent=bi&&bi.exe?('将使用：'+bi.exe):'没有找到 Chrome 或 Edge，请先安装 Google Chrome。';
+  $('#progCards').innerHTML=profiles.map(p=>`<div class="card"><h2>${esc(p.name)} ${p.builtin?'<span class="faint">内置</span>':''}</h2>
+    <dl class="kv"><dt>程序</dt><dd>${p.exe?esc(p.exe):'<span style="color:var(--danger)">没有找到</span>'}</dd>
+    ${p.checkURL?`<dt>检测网址</dt><dd>${esc(p.checkURL)}</dd>`:''}
+    ${p.kind==='cli'?`<dt>防火墙保护</dt><dd>${!p.exe?'—':(!p.protectable?'不支持（'+esc(p.exeBase)+' 是通用运行环境）':(p.protected?'<span style="color:var(--ok)">已开启</span>':'未开启'))}</dd>`:''}
+    ${p.note?`<dt>说明</dt><dd class="muted">${esc(p.note)}</dd>`:''}</dl>
+    <div class="row" style="margin-top:12px">
+      ${p.kind!=='browser'?`<button class="btn small" data-act="exe" data-id="${esc(p.id)}">指定程序路径</button>`:''}
+      ${p.kind==='cli'&&p.exe&&p.protectable?`<button class="btn small" data-act="${p.protected?'unprotect':'protect'}" data-id="${esc(p.id)}">${p.protected?'关闭防火墙保护':'开启防火墙保护'}</button>`:''}
+      ${!p.builtin?`<button class="btn small" data-act="del" data-id="${esc(p.id)}">删除</button>`:''}
+    </div></div>`).join('');
+  document.querySelectorAll('#progCards [data-act]').forEach(b=>b.onclick=async()=>{
+    const id=b.dataset.id,act=b.dataset.act;
+    if(act==='exe'){const f=await call('kPickExe');if(f){await call('kSetExe',id,f);loadProfiles()}}
+    if(act==='protect'||act==='unprotect'){toast('请在弹出的窗口中允许管理员授权…');await call('kProtect',id,act==='protect');setTimeout(loadProfiles,1500);setTimeout(loadProfiles,5000)}
+    if(act==='del'){await call('kDeleteProfile',id);loadProfiles()}
+  });
+}
+
+$('#pickFolder').onclick=async()=>{const d=await call('kPickFolder');if(d){$('#project').value=d;projectTouched=true}};
+$('#project').oninput=()=>projectTouched=true;
+$('#launchBtn').onclick=()=>call('kLaunch',selected,$('#project').value.trim());
+$('#checkBtn').onclick=()=>call('kCheck',selected,$('#project').value.trim());
+$('#stopBtn').onclick=()=>call('kStop');
+$('#openCheck').onclick=()=>call('kOpenBrowser','');
+$('#openLogin').onclick=()=>{const u=$('#loginUrl').value.trim();if(!u)return toast('请先粘贴链接');call('kOpenBrowser',u).then(()=>$('#loginUrl').value='')};
+$('#openBrowser').onclick=()=>call('kOpenBrowser','').then(()=>document.querySelector('nav button[data-page=home]').click());
+$('#cPick').onclick=async()=>{const f=await call('kPickExe');if(f)$('#cExe').value=f};
+$('#cSave').onclick=async()=>{
+  const codes=$('#cCodes').value.split(/[,，\s]+/).map(Number).filter(Boolean);
+  await call('kSaveProfile',{name:$('#cName').value.trim(),exe:$('#cExe').value.trim(),
+    args:$('#cArgs').value.trim()?$('#cArgs').value.trim().split(/\s+/):[],checkURL:$('#cCheck').value.trim(),okCodes:codes,needsProject:$('#cProj').checked});
+  ['#cName','#cExe','#cArgs','#cCheck'].forEach(s=>$(s).value='');toast('已添加');loadProfiles();
+};
+
+async function loadSettings(){
+  const s=await call('kSettings');
+  $('#sLang').value=s.lang;$('#sTZ').checked=s.followTZ;$('#sAPI').value=s.apiPath||'';$('#sAPIDefault').textContent='默认：'+s.apiDefault;
+}
+$('#sSave').onclick=async()=>{await call('kSaveSettings',$('#sLang').value,$('#sTZ').checked,$('#sAPI').value.trim());toast('已保存')};
+
+const ICON={ok:'✓',warn:'!',fail:'✕'};
+function fmtDur(ms){const s=Math.floor(ms/1000);return `${Math.floor(s/3600)}:${String(Math.floor(s%3600/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`}
+
+function render(st){
+  state=st;
+  const k=st.koyun;
+  $('#kStatus').innerHTML=st.phase==='running'?'<span class="pill run"><span class="dot"></span>会话使用中</span>':
+    (k.connected?'<span class="pill ok"><span class="dot"></span>已连接</span>':'<span class="pill fail"><span class="dot"></span>未连接</span>');
+  $('#kDetail').textContent=k.connected?('当前节点：'+(k.node||'—')+(k.error?'（'+k.error+'）':'')):(k.error||'正在读取…');
+
+  const running=st.phase==='running',checking=st.phase==='checking';
+  $('#launchCard').classList.toggle('hidden',running);
+  $('#runCard').classList.toggle('hidden',!running);
+  $('#busy').classList.toggle('hidden',!checking);
+  $('#launchBtn').toggleAttribute('disabled',checking);$('#checkBtn').toggleAttribute('disabled',checking);
+
+  let banner='';
+  if(running)banner='';
+  else if(st.endReason)banner=`<div class="banner ${st.endOK?'ok':'fail'}">上次会话：${esc(st.endReason)}</div>`;
+  $('#sessionBanner').innerHTML=banner;
+
+  const r=st.report;
+  $('#reportCard').classList.toggle('hidden',!r);
+  if(r){
+    $('#reportFor').textContent=st.profileName||'';
+    $('#checks').innerHTML=r.items.map(i=>`<li><span class="ic ${i.status}">${ICON[i.status]}</span><div><b>${esc(i.name)}</b><small>${esc(i.detail)}</small></div></li>`).join('');
+  }
+  if(running){
+    $('#runName').textContent=st.profileName;
+    $('#runKV').innerHTML=`<dt>节点</dt><dd>${esc(k.node)}</dd><dt>出口 IP</dt><dd>${esc(r?.exitIP)} ${esc(r?.country)}</dd>
+      <dt>时区</dt><dd>${esc(r?.timezone||'未设置')}</dd>${st.project?`<dt>项目</dt><dd>${esc(st.project)}</dd>`:''}
+      <dt>防火墙保护</dt><dd>${st.protected?'已开启':'未开启'}</dd><dt>已运行</dt><dd>${fmtDur(Date.now()-st.startedAt)}</dd>`;
+  }
+  $('#hostsCard').classList.toggle('hidden',!running||!st.hosts||!st.hosts.length);
+  if(running&&st.hosts)$('#hosts').innerHTML=st.hosts.map(h=>`<tr><td>${esc(h.host)}</td><td>${h.count}</td><td>${h.failed||''}</td></tr>`).join('');
+
+  const logEl=$('#log'),atBottom=logEl.scrollTop+logEl.clientHeight>=logEl.scrollHeight-10;
+  logEl.innerHTML=st.logs.map(l=>`<div class="${l.level}">${new Date(l.t).toLocaleTimeString()}  ${esc(l.msg)}</div>`).join('');
+  if(atBottom)logEl.scrollTop=logEl.scrollHeight;
+  if(st.recent)$('#recent').innerHTML=st.recent.map(d=>`<option value="${esc(d)}">`).join('');
+}
+
+async function tick(){try{render(await window.kState())}catch(e){}setTimeout(tick,700)}
+(async()=>{
+  const info=await call('kInfo');$('#ver').textContent='v'+info.version;
+  await loadProfiles();tick();
+})();
+</script>
+</body>
+</html>

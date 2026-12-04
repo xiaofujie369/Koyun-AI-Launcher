@@ -1,0 +1,66 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+env:
+  SINGBOX_VERSION: 1.14.4
+
+jobs:
+  test-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: go.mod }
+      - name: sing-box
+        run: |
+          curl -sL https://github.com/SagerNet/sing-box/releases/download/v${SINGBOX_VERSION}/sing-box-${SINGBOX_VERSION}-linux-amd64.tar.gz | tar xz
+          echo "SINGBOX=$PWD/sing-box-${SINGBOX_VERSION}-linux-amd64/sing-box" >> $GITHUB_ENV
+      - run: go vet ./... && GOOS=windows go vet ./...
+      - run: go test -race -count=1 ./...
+        env: { KOYUN_NET_TESTS: '1' }
+
+  test-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: go.mod }
+      - name: sing-box + firewall on
+        shell: pwsh
+        run: |
+          Invoke-WebRequest "https://github.com/SagerNet/sing-box/releases/download/v$env:SINGBOX_VERSION/sing-box-$env:SINGBOX_VERSION-windows-amd64.zip" -OutFile sb.zip
+          Expand-Archive sb.zip -DestinationPath sb
+          "SINGBOX=$PWD\sb\sing-box-$env:SINGBOX_VERSION-windows-amd64\sing-box.exe" | Out-File -Append $env:GITHUB_ENV
+          netsh advfirewall set allprofiles state on
+      - run: go test -count=1 -v ./...
+        env: { KOYUN_NET_TESTS: '1' }
+
+  build:
+    needs: [test-linux, test-windows]
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: go.mod }
+      - name: build
+        run: |
+          VERSION=${GITHUB_REF_NAME#v}
+          [[ "$GITHUB_REF" == refs/tags/* ]] || VERSION=0.0.0-dev.${GITHUB_SHA::7}
+          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-H windowsgui -s -w -X main.version=$VERSION" -o dist/KoyunAI.exe ./cmd/koyun-ai
+          cd dist && zip -q KoyunAI-$VERSION-windows-x64.zip KoyunAI.exe && sha256sum *.zip KoyunAI.exe > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with: { name: KoyunAI-windows, path: dist/ }
+      - if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          files: |
+            dist/*.zip
+            dist/SHA256SUMS

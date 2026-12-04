@@ -1,0 +1,108 @@
+package fw
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"syscall"
+	"unsafe"
+
+	"golang.org/x/sys/windows"
+)
+
+var procShellExecuteEx = windows.NewLazySystemDLL("shell32.dll").NewProc("ShellExecuteExW")
+
+const (
+	seeMaskNoCloseProcess = 0x40
+	seeMaskNoAsync        = 0x100
+)
+
+type shellExecuteInfo struct {
+	cbSize        uint32
+	fMask         uint32
+	hwnd          uintptr
+	verb          *uint16
+	file          *uint16
+	parameters    *uint16
+	directory     *uint16
+	show          int32
+	instApp       uintptr
+	idList        uintptr
+	class         *uint16
+	keyClass      uintptr
+	hotKey        uint32
+	iconOrMonitor uintptr
+	process       windows.Handle
+}
+
+func netsh(args ...string) error {
+	cmd := exec.Command("netsh", append([]string{"advfirewall", "firewall"}, args...)...)
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("netsh: %v %s", err, out)
+	}
+	return nil
+}
+
+// Exists reports whether the protection rule for exe is installed.
+func Exists(exe string) bool {
+	return netsh("show", "rule", "name="+RuleName(exe)) == nil
+}
+
+// AddDirect / RemoveDirect need administrator rights (used by the elevated helper).
+func AddDirect(exe string) error {
+	name := RuleName(exe)
+	netsh("delete", "rule", "name="+name)
+	return netsh("add", "rule", "name="+name, "dir=out", "action=block", "enable=yes", "profile=any",
+		"program="+exe, "remoteip="+RemoteNonLoopback, "description=Koyun AI launcher: this program may only connect to 127.0.0.1")
+}
+
+func RemoveDirect(exe string) error {
+	return netsh("delete", "rule", "name="+RuleName(exe))
+}
+
+// Add installs the rule, asking for administrator rights through UAC.
+func Add(exe string) error { return elevated("add", exe) }
+
+// Remove deletes the rule, asking for administrator rights through UAC.
+func Remove(exe string) error { return elevated("remove", exe) }
+
+func elevated(op, exe string) error {
+	if windows.GetCurrentProcessToken().IsElevated() {
+		if op == "add" {
+			return AddDirect(exe)
+		}
+		return RemoveDirect(exe)
+	}
+	self, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	verb, _ := windows.UTF16PtrFromString("runas")
+	file, _ := windows.UTF16PtrFromString(self)
+	params, _ := windows.UTF16PtrFromString(windows.ComposeCommandLine([]string{"--fw", op, exe}))
+	info := &shellExecuteInfo{
+		fMask:      seeMaskNoCloseProcess | seeMaskNoAsync,
+		verb:       verb,
+		file:       file,
+		parameters: params,
+		show:       windows.SW_HIDE,
+	}
+	info.cbSize = uint32(unsafe.Sizeof(*info))
+	if r, _, err := procShellExecuteEx.Call(uintptr(unsafe.Pointer(info))); r == 0 {
+		if errors.Is(err, windows.ERROR_CANCELLED) {
+			return errors.New("已取消管理员授权")
+		}
+		return err
+	}
+	defer windows.CloseHandle(info.process)
+	windows.WaitForSingleObject(info.process, 60_000)
+	var code uint32
+	windows.GetExitCodeProcess(info.process, &code)
+	if code != 0 {
+		return fmt.Errorf("防火墙规则操作失败（代码 %d）", code)
+	}
+	return nil
+}
