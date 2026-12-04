@@ -18,7 +18,8 @@ type Config struct {
 	ExePaths map[string]string `json:"exePaths"` // built-in profile id -> user-chosen exe
 	Custom   []profile.Profile `json:"custom"`
 
-	NoTelemetry bool `json:"noTelemetry"` // user turned off anonymous usage data
+	NoTelemetry bool   `json:"noTelemetry"` // user turned off anonymous usage data
+	Selected    string `json:"selected"`    // last chosen program on the home page
 }
 
 func DataDir() string {

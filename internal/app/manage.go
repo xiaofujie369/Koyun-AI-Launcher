@@ -11,6 +11,7 @@ import (
 	"github.com/xiaofujie369/koyun-ai-launcher/internal/fw"
 	"github.com/xiaofujie369/koyun-ai-launcher/internal/koyun"
 	"github.com/xiaofujie369/koyun-ai-launcher/internal/profile"
+	"github.com/xiaofujie369/koyun-ai-launcher/internal/report"
 )
 
 type ProfileView struct {
@@ -125,12 +126,13 @@ type Settings struct {
 	FollowTZ   bool   `json:"followTZ"`
 	APIPath    string `json:"apiPath"`
 	APIDefault string `json:"apiDefault"`
+	Selected   string `json:"selected"`
 }
 
 func (a *App) Settings() Settings {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return Settings{Lang: a.cfg.Lang, FollowTZ: a.cfg.FollowTZ, APIPath: a.cfg.APIPath, APIDefault: koyun.DefaultPath()}
+	return Settings{Lang: a.cfg.Lang, FollowTZ: a.cfg.FollowTZ, APIPath: a.cfg.APIPath, APIDefault: koyun.DefaultPath(), Selected: a.cfg.Selected}
 }
 
 func (a *App) SaveSettings(lang string, followTZ bool, apiPath string) error {
@@ -159,4 +161,22 @@ func (a *App) UpdateProxy() string {
 	}
 	c.Close()
 	return fmt.Sprintf("http://%s:%s@%s", koyun.AppUser, info.TestSecret, addr)
+}
+
+// Select remembers the program chosen on the home page.
+func (a *App) Select(id string) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.cfg.Selected = id
+	return a.cfg.Save()
+}
+
+// JSError records an error from the web interface.
+func (a *App) JSError(msg string) {
+	msg = report.Scrub(msg)
+	if len(msg) > 2000 {
+		msg = msg[:2000]
+	}
+	a.log("error", "%s", msg)
+	a.event("launcher_error", map[string]any{"where": "ui", "error": msg})
 }

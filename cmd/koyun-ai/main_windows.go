@@ -99,6 +99,8 @@ func main() {
 	w.Bind("kSettings", core.Settings)
 	w.Bind("kSaveSettings", core.SaveSettings)
 	w.Bind("kFeedback", core.SendFeedback)
+	w.Bind("kSelect", core.Select)
+	w.Bind("kJSError", core.JSError)
 	w.Bind("kTelemetry", func() map[string]bool {
 		available, on := core.Telemetry()
 		return map[string]bool{"available": available, "on": on}

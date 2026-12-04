@@ -24,6 +24,8 @@ jobs:
       - run: go vet ./... && GOOS=windows go vet ./...
       - run: go test -race -count=1 ./...
         env: { KOYUN_NET_TESTS: '1' }
+      - name: UI smoke test (headless Chrome, same opaque origin as WebView2)
+        run: tools/ui-smoke/run.sh
 
   test-windows:
     runs-on: windows-latest

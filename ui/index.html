@@ -95,6 +95,7 @@ label.chk{display:flex;gap:8px;align-items:center;cursor:pointer}
     <div class="ver" id="ver"></div>
   </nav>
   <main>
+    <div id="jsError" class="banner fail hidden"></div>
     <!-- 工作台 -->
     <section id="page-home">
       <h1>工作台</h1>
@@ -245,12 +246,24 @@ label.chk{display:flex;gap:8px;align-items:center;cursor:pointer}
 </div>
 <div class="toast" id="toast"></div>
 <script>
+// Pages loaded with NavigateToString have an opaque origin: localStorage, cookies
+// and similar APIs throw. Keep UI state in memory and in the Go config only.
+window.onerror=(msg,src,line,col,err)=>{
+  const text=`界面出错：${msg}（第 ${line} 行）`;
+  const bar=document.getElementById('jsError');
+  if(bar){bar.textContent=text+'。请在「反馈问题」页提交，或重启启动器。';bar.classList.remove('hidden')}
+  try{window.kJSError&&window.kJSError(text+(err&&err.stack?'\n'+err.stack:''))}catch(e){}
+};
+window.addEventListener('unhandledrejection',e=>{
+  const r=e.reason;if(r&&r.__shown)return;
+  try{window.kJSError&&window.kJSError('未处理的错误：'+String(r&&r.stack||r))}catch(x){}
+});
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let profiles=[],selected=localStorage.getItem('sel')||'claude-code',state=null,projectTouched=false;
+let profiles=[],selected='',state=null,projectTouched=false;
 
 function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),3500)}
-async function call(fn,...a){try{return await window[fn](...a)}catch(e){toast(String(e));throw e}}
+async function call(fn,...a){try{return await window[fn](...a)}catch(e){toast(String(e));if(e&&typeof e==='object')e.__shown=true;else e={message:String(e),__shown:true};throw e}}
 
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));
@@ -264,7 +277,7 @@ function selProfile(){return profiles.find(p=>p.id===selected)||profiles[0]}
 function renderProgList(){
   $('#progList').innerHTML=profiles.map(p=>`<button class="prog ${p.id===selected?'on':''}" data-id="${esc(p.id)}">
     <b>${esc(p.name)}</b><span>${p.exe?(p.protected?'已开启防火墙保护':(p.kind==='browser'?'Chrome / Edge 独立配置':'已找到')):'未找到程序'}</span></button>`).join('');
-  document.querySelectorAll('.prog').forEach(b=>b.onclick=()=>{selected=b.dataset.id;localStorage.setItem('sel',selected);projectTouched=false;renderProgList();syncProject()});
+  document.querySelectorAll('.prog').forEach(b=>b.onclick=()=>{selected=b.dataset.id;call('kSelect',selected);projectTouched=false;renderProgList();syncProject()});
 }
 function syncProject(){
   const p=selProfile();if(!p)return;
@@ -274,6 +287,7 @@ function syncProject(){
 
 async function loadProfiles(){
   profiles=await call('kProfiles');
+  if(!selected)selected=(await call('kSettings')).selected||'claude-code';
   if(!profiles.find(p=>p.id===selected))selected=profiles[0].id;
   renderProgList();syncProject();
   const bi=profiles.find(p=>p.kind==='browser');
