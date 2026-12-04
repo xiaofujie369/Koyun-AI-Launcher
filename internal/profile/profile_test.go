@@ -36,7 +36,7 @@ func TestStoreAppKinds(t *testing.T) {
 	if got := InstallRoot(exe); got != filepath.FromSlash(dir+"/WindowsApps/Claude_1_x64__id") {
 		t.Errorf("InstallRoot = %q", got)
 	}
-	if got := InstallRoot("/opt/x/bin/app"); got != "/opt/x/bin" {
+	if got := InstallRoot(filepath.FromSlash("/opt/x/bin/app")); got != filepath.FromSlash("/opt/x/bin") {
 		t.Errorf("InstallRoot plain = %q", got)
 	}
 }
