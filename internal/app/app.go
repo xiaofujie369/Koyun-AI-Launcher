@@ -198,7 +198,59 @@ func (a *App) Check(id, project string) error { return a.begin(id, project, fals
 // Launch runs the checks and, if all pass, starts the program.
 func (a *App) Launch(id, project string) error { return a.begin(id, project, true) }
 
+// CleanProject accepts what users paste: Explorer's "Copy as path" adds
+// quotes, and paths may contain %USERPROFILE% style variables.
+func CleanProject(p string) string {
+	p = strings.TrimSpace(p)
+	p = strings.Trim(p, `"'“”`)
+	p = strings.TrimSpace(p)
+	if p == "" {
+		return ""
+	}
+	p = os.ExpandEnv(expandWinVars(p))
+	return filepath.Clean(p)
+}
+
+// expandWinVars turns %NAME% into ${NAME} for os.ExpandEnv.
+func expandWinVars(p string) string {
+	var b strings.Builder
+	for {
+		i := strings.IndexByte(p, '%')
+		if i < 0 {
+			break
+		}
+		j := strings.IndexByte(p[i+1:], '%')
+		if j <= 0 {
+			break
+		}
+		b.WriteString(p[:i])
+		b.WriteString("${" + p[i+1:i+1+j] + "}")
+		p = p[i+2+j:]
+	}
+	b.WriteString(p)
+	return b.String()
+}
+
+func projectItem(project string) check.Item {
+	it := check.Item{ID: "project", Name: "项目文件夹", Status: check.Fail}
+	if project == "" {
+		it.Detail = "还没有选择项目文件夹：点「浏览…」选择，或粘贴文件夹路径"
+		return it
+	}
+	st, err := os.Stat(project)
+	switch {
+	case err != nil:
+		it.Detail = "找不到这个文件夹：" + project
+	case !st.IsDir():
+		it.Detail = "这是一个文件，不是文件夹：" + project
+	default:
+		it.Status, it.Detail = check.OK, project
+	}
+	return it
+}
+
 func (a *App) begin(id, project string, launch bool) error {
+	project = CleanProject(project)
 	p, ok := a.profile(id)
 	if !ok {
 		return errors.New("找不到该程序配置")
@@ -308,8 +360,8 @@ func (a *App) prepare(ctx context.Context, p profile.Profile, project string) (*
 		}
 	}
 	if p.NeedsProject {
-		if st, err := os.Stat(project); project == "" || err != nil || !st.IsDir() {
-			items = append(items, check.Item{ID: "project", Name: "项目文件夹", Status: check.Fail, Detail: "请选择一个存在的项目文件夹"})
+		if it := projectItem(project); it.Status != check.OK {
+			items = append(items, it)
 		}
 	}
 	if s.tz != "" {

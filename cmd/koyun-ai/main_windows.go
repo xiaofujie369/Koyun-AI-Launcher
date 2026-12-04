@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -132,12 +133,16 @@ func main() {
 		}()
 		return nil
 	})
-	w.Bind("kPickFolder", func() string {
+	w.Bind("kPickFolder", func() (string, error) {
 		dir, err := dialog.Directory().Title("选择项目文件夹").Browse()
-		if err != nil {
-			return ""
+		if errors.Is(err, dialog.ErrCancelled) {
+			return "", nil
 		}
-		return dir
+		if err != nil {
+			core.JSError("选择文件夹失败：" + err.Error())
+			return "", fmt.Errorf("打开文件夹选择窗口失败：%v。可以直接把文件夹路径粘贴到输入框", err)
+		}
+		return dir, nil
 	})
 	w.Bind("kPickExe", func() string {
 		f, err := dialog.File().Title("选择程序").Filter("程序", "exe", "cmd", "bat").Load()

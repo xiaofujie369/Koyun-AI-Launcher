@@ -47,7 +47,11 @@ func checkEvent(p profile.Profile, launch bool, s *session, rep *check.Report, e
 	for _, it := range rep.Items {
 		detail := report.Scrub(it.Detail)
 		if privateDetail[it.ID] {
-			detail = ""
+			// Keep the kind of problem, drop the path.
+			detail, _, _ = strings.Cut(detail, "：")
+			if it.Status == check.OK || it.ID == "ipv6" {
+				detail = ""
+			}
 		}
 		items = append(items, map[string]string{"id": it.ID, "status": string(it.Status), "detail": detail})
 	}
