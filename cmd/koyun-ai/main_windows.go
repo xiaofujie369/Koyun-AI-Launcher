@@ -142,6 +142,9 @@ func main() {
 			core.JSError("选择文件夹失败：" + err.Error())
 			return "", fmt.Errorf("打开文件夹选择窗口失败：%v。可以直接把文件夹路径粘贴到输入框", err)
 		}
+		if dir == "" {
+			return "", errors.New("选中的是「此电脑」「库」或网络位置这类虚拟位置，没有实际路径。请选择磁盘上的文件夹，例如 D:\\code\\项目")
+		}
 		return dir, nil
 	})
 	w.Bind("kPickExe", func() string {

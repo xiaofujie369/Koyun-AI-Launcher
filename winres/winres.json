@@ -3,7 +3,7 @@
   "RT_MANIFEST": {
     "#1": {
       "0409": {
-        "identity": { "name": "Koyun.AILauncher", "version": "0.1.2.0" },
+        "identity": { "name": "Koyun.AILauncher", "version": "0.1.3.0" },
         "description": "Koyun AI Launcher",
         "minimum-os": "win10",
         "execution-level": "as invoker",
@@ -16,15 +16,15 @@
   "RT_VERSION": {
     "#1": {
       "0000": {
-        "fixed": { "file_version": "0.1.2.0", "product_version": "0.1.2.0" },
+        "fixed": { "file_version": "0.1.3.0", "product_version": "0.1.3.0" },
         "info": {
           "0409": {
             "CompanyName": "Koyun",
             "FileDescription": "Koyun AI 启动器",
-            "FileVersion": "0.1.2",
+            "FileVersion": "0.1.3",
             "LegalCopyright": "MIT License",
             "ProductName": "Koyun AI 启动器",
-            "ProductVersion": "0.1.2"
+            "ProductVersion": "0.1.3"
           }
         }
       }
