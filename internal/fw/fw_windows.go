@@ -56,13 +56,28 @@ func netsh(args ...string) error {
 	return nil
 }
 
+// longPath expands 8.3 short names (C:\Users\RUNNER~1\...), which netsh rejects.
+func longPath(exe string) string {
+	p, err := windows.UTF16FromString(exe)
+	if err != nil {
+		return exe
+	}
+	buf := make([]uint16, windows.MAX_LONG_PATH)
+	n, err := windows.GetLongPathName(&p[0], &buf[0], uint32(len(buf)))
+	if err != nil || n == 0 || int(n) > len(buf) {
+		return exe
+	}
+	return windows.UTF16ToString(buf[:n])
+}
+
 // Exists reports whether the protection rule for exe is installed.
 func Exists(exe string) bool {
-	return netsh("show", "rule", "name="+RuleName(exe)) == nil
+	return netsh("show", "rule", "name="+RuleName(longPath(exe))) == nil
 }
 
 // AddDirect / RemoveDirect need administrator rights (used by the elevated helper).
 func AddDirect(exe string) error {
+	exe = longPath(exe)
 	name := RuleName(exe)
 	netsh("delete", "rule", "name="+name)
 	return netsh("add", "rule", "name="+name, "dir=out", "action=block", "enable=yes", "profile=any",
@@ -70,7 +85,7 @@ func AddDirect(exe string) error {
 }
 
 func RemoveDirect(exe string) error {
-	return netsh("delete", "rule", "name="+RuleName(exe))
+	return netsh("delete", "rule", "name="+RuleName(longPath(exe)))
 }
 
 // Add installs the rule, asking for administrator rights through UAC.
