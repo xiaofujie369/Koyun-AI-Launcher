@@ -57,6 +57,15 @@ func (g *Group) Kill() {
 	}
 }
 
+// Track is a no-op on Unix.
+func (g *Group) Track(root string) {}
+
+// Under lists processes whose executable lies in root (Windows only).
+func Under(root string) []int { return nil }
+
+// KillUnder is Windows only.
+func KillUnder(root string) {}
+
 func (g *Group) PIDs() []int {
 	g.mu.Lock()
 	defer g.mu.Unlock()

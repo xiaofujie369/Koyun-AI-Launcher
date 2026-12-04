@@ -360,12 +360,20 @@ func (a *App) prepare(ctx context.Context, p profile.Profile, project string) (*
 			detail = "没有找到 Claude Code 命令行版。在 PowerShell 运行 irm https://claude.ai/install.ps1 | iex 安装后重新检测（Claude 桌面版不能用）"
 		case p.ID == "codex":
 			detail = "没有找到 Codex CLI。安装 Node.js 后运行 npm i -g @openai/codex，再重新检测"
+		case p.ID == profile.ClaudeDesktopID:
+			detail = "没有找到 Claude 桌面版。可从微软商店或 claude.ai/download 安装"
 		}
 		items = append(items, check.Item{ID: "exe", Name: "程序", Status: check.Fail, Detail: detail})
 	} else {
 		items = append(items, check.Item{ID: "exe", Name: "程序", Status: check.OK, Detail: exe})
-		if p.Kind == profile.KindCLI {
-			items = append(items, protectionItem(exe))
+		if p.Kind == profile.KindCLI || p.Kind == profile.KindApp {
+			items = append(items, protectionItem(profile.RealExe(exe)))
+		}
+		if p.Kind == profile.KindApp {
+			if pids := proc.Under(profile.InstallRoot(exe)); len(pids) > 0 {
+				items = append(items, check.Item{ID: "running", Name: "程序状态", Status: check.Fail,
+					Detail: fmt.Sprintf("%s 已经在运行（%d 个进程），新启动的会交给它、不走启动器的网络。请先完全退出：右键右下角托盘图标 →「退出」，或点下方「关闭并重试」", p.Name, len(pids))})
+			}
 		}
 	}
 	if p.NeedsProject {
@@ -406,6 +414,10 @@ func (a *App) start(s *session, project string) error {
 	switch p.Kind {
 	case profile.KindBrowser:
 		spec.Args = a.browserArgs(s, []string{check.CheckPage, "https://claude.ai/"})
+	case profile.KindApp:
+		spec.Args = append(append([]string(nil), p.Args...), profile.AppArgs(s.relay.URL(), a.lang())...)
+		spec.Loose = true
+		group.Track(profile.InstallRoot(exe))
 	default:
 		spec.Dir, spec.NewConsole, spec.Title = project, true, "Koyun AI · "+p.Name
 	}
@@ -413,7 +425,8 @@ func (a *App) start(s *session, project string) error {
 		group.Kill()
 		return err
 	}
-	protected := p.Kind == profile.KindCLI && profile.Protectable(exe) && fw.Exists(exe)
+	real := profile.RealExe(exe)
+	protected := (p.Kind == profile.KindCLI || p.Kind == profile.KindApp) && profile.Protectable(real) && fw.Exists(real)
 	ctx, cancel := context.WithCancel(context.Background())
 	s.cancel = cancel
 	a.mu.Lock()

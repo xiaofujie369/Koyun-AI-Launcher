@@ -12,4 +12,7 @@ type Spec struct {
 	Env        []string // full environment, KEY=VALUE
 	NewConsole bool     // console program: give it its own console window
 	Title      string   // console window title
+	// Loose: the program may start through a Microsoft Store alias and live
+	// outside the job; the caller tracks its install folder with Group.Track.
+	Loose bool
 }

@@ -49,8 +49,13 @@ Claude Code 首次登录时会显示一个链接。把它粘贴到启动器的�
 ## 支持的程序
 
 - **Claude Code**：推荐[官方原生安装](https://docs.anthropic.com/en/docs/claude-code/setup)：PowerShell 运行 `irm https://claude.ai/install.ps1 | iex`，程序在 `%USERPROFILE%\.local\bin\claude.exe`。**Claude 桌面版（微软商店应用）不能用**，启动器会自动跳过它。npm 安装的版本运行在 `node.exe` 上，不能单独开启防火墙保护。
+- **Claude 桌面版**：微软商店版和官网安装版都支持。启动器通过 Chromium 启动参数 `--proxy-server` 让它只走锁定的节点；商店版通过 `%LOCALAPPDATA%\Microsoft\WindowsApps\claude.exe` 启动，并按安装目录管理它的所有进程。启动前必须完全退出 Claude（包括托盘图标），检测页有「关闭并重试」按钮。已知限制：界面时区跟随系统；Claude 桌面版更新后安装目录会变，需要重新开启防火墙保护。
 - **Codex CLI**：自动找到 npm 包里的原生 `codex.exe`。
-- **自定义程序**：任何支持 `HTTPS_PROXY` 环境变量的命令行程序。需要填一个检测网址，启动前必须能访问。
+- **自定义程序**：
+  - 命令行程序：任何支持 `HTTPS_PROXY` 环境变量的程序；
+  - 桌面应用：Electron / Chromium 内核的程序，包括微软商店应用（路径选 `%LOCALAPPDATA%\Microsoft\WindowsApps` 下的同名 .exe）。
+
+  需要填一个检测网址，启动前必须能访问。
 
 ## 更新
 

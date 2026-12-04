@@ -11,6 +11,9 @@ import (
 const (
 	KindCLI     = "cli"
 	KindBrowser = "browser"
+	// KindApp is a desktop app on Chromium/Electron (Claude desktop, …): it
+	// ignores HTTPS_PROXY but honours --proxy-server.
+	KindApp = "app"
 )
 
 type Profile struct {
@@ -28,7 +31,10 @@ type Profile struct {
 	Note         string            `json:"note,omitempty"`
 }
 
-const BrowserID = "browser"
+const (
+	BrowserID       = "browser"
+	ClaudeDesktopID = "claude-desktop"
+)
 
 func Builtins() []Profile {
 	return []Profile{
@@ -38,6 +44,13 @@ func Builtins() []Profile {
 			CheckHeaders: map[string]string{"anthropic-version": "2023-06-01"},
 			OKCodes:      []int{200, 401},
 			Note:         "推荐官方原生安装（claude.exe）。npm 安装的版本运行在 node.exe 上，无法开启防火墙保护",
+		},
+		{
+			ID: ClaudeDesktopID, Name: "Claude 桌面版", Kind: KindApp, Builtin: true,
+			CheckURL:     "https://api.anthropic.com/v1/models",
+			CheckHeaders: map[string]string{"anthropic-version": "2023-06-01"},
+			OKCodes:      []int{200, 401},
+			Note:         "微软商店版和官网安装版都支持。启动前要完全退出 Claude（包括右下角托盘图标），否则它不会走启动器的网络",
 		},
 		{
 			ID: "codex", Name: "Codex CLI", Kind: KindCLI, Builtin: true, NeedsProject: true,
@@ -57,7 +70,7 @@ func Builtins() []Profile {
 // Resolve returns the executable to run for p, or "" when it cannot be found.
 func Resolve(p Profile) string {
 	if p.Exe != "" {
-		if !StoreApp(p.Exe) && fileExists(p.Exe) {
+		if p.Kind == KindApp && appExists(p.Exe) || !StoreApp(p.Exe) && fileExists(p.Exe) {
 			return p.Exe
 		}
 		return ""
@@ -85,6 +98,15 @@ func Resolve(p Profile) string {
 	case BrowserID:
 		path, _ := FindBrowser()
 		return path
+	case ClaudeDesktopID:
+		local := os.Getenv("LOCALAPPDATA")
+		// Store version: the execution alias, if it points at the Claude package.
+		if alias := filepath.Join(local, "Microsoft", "WindowsApps", "claude.exe"); appExists(alias) &&
+			strings.Contains(strings.ToLower(AliasTarget(alias)), `\windowsapps\claude_`) {
+			return alias
+		}
+		// Installer version (Squirrel).
+		return first(filepath.Join(local, "AnthropicClaude", "claude.exe"))
 	}
 	return ""
 }
@@ -178,8 +200,50 @@ func StoreApp(path string) bool {
 	return strings.Contains(strings.ToLower(strings.ReplaceAll(path, `\`, "/")), "/windowsapps/")
 }
 
+// appExists also accepts Store execution aliases, which os.Stat may not follow.
+func appExists(p string) bool {
+	if fileExists(p) {
+		return true
+	}
+	st, err := os.Lstat(p)
+	return err == nil && !st.IsDir()
+}
+
+// RealExe is the program an execution alias starts, or exe itself.
+func RealExe(exe string) string {
+	if t := AliasTarget(exe); t != "" {
+		return t
+	}
+	return exe
+}
+
+// InstallRoot is the folder whose processes belong to the app: the package
+// folder for Store apps (…\WindowsApps\Claude_1.2.3_x64__id), else the
+// program's own folder.
+func InstallRoot(exe string) string {
+	real := RealExe(exe)
+	norm := strings.ReplaceAll(real, `\`, "/")
+	if i := strings.Index(strings.ToLower(norm), "/windowsapps/"); i >= 0 {
+		rest := norm[i+len("/windowsapps/"):]
+		if j := strings.IndexByte(rest, '/'); j > 0 {
+			return filepath.FromSlash(norm[:i+len("/windowsapps/")+j])
+		}
+	}
+	return filepath.Dir(real)
+}
+
+// AppArgs makes a Chromium/Electron app use only the session proxy.
+func AppArgs(proxyURL, lang string) []string {
+	return []string{
+		"--proxy-server=" + proxyURL,
+		"--lang=" + lang,
+		"--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
+		"--disable-quic",
+	}
+}
+
 // ErrStoreApp explains why a Store app cannot be used.
-const ErrStoreApp = "这是微软商店应用（例如 Claude 桌面版），不是命令行程序，启动器无法接管它的网络。Claude Code 请安装官方命令行版：在 PowerShell 运行 irm https://claude.ai/install.ps1 | iex，装好后的路径是 %USERPROFILE%\\.local\\bin\\claude.exe"
+const ErrStoreApp = "这是微软商店应用，不是命令行程序。Claude 桌面版请在工作台选「Claude 桌面版」；其他商店应用添加时类型选「桌面应用」。Claude Code 请安装官方命令行版：在 PowerShell 运行 irm https://claude.ai/install.ps1 | iex，装好后的路径是 %USERPROFILE%\\.local\\bin\\claude.exe"
 
 func first(paths ...string) string {
 	for _, p := range paths {

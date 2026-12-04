@@ -2,6 +2,7 @@ package proc
 
 import (
 	"os"
+	"os/exec"
 	"testing"
 	"time"
 )
@@ -41,5 +42,38 @@ func TestCmdShimRunsInJob(t *testing.T) {
 	out, _ := os.ReadFile(dir + `\out.txt`)
 	if string(out) != "hello\r\n" {
 		t.Fatalf("shim output %q", out)
+	}
+}
+
+// A program started outside the job (as a Store app may be) is still counted
+// and killed through its tracked install folder.
+func TestTrackedFolder(t *testing.T) {
+	dir := t.TempDir()
+	src, _ := os.ReadFile(os.Getenv("SystemRoot") + `\System32\ping.exe`)
+	exe := dir + `\ping.exe`
+	if err := os.WriteFile(exe, src, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(exe, "-n", "120", "127.0.0.1")
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer cmd.Process.Kill()
+	time.Sleep(500 * time.Millisecond)
+	if pids := Under(dir); len(pids) != 1 || pids[0] != cmd.Process.Pid {
+		t.Fatalf("Under = %v, want [%d]", pids, cmd.Process.Pid)
+	}
+	g, _ := NewGroup()
+	g.Track(dir)
+	if g.Active() != 1 {
+		t.Fatalf("Active = %d", g.Active())
+	}
+	g.Kill()
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("tracked process survived Kill")
 	}
 }

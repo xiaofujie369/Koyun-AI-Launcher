@@ -152,7 +152,7 @@ label.chk{display:flex;gap:8px;align-items:center;cursor:pointer}
     <!-- 程序 -->
     <section id="page-programs" class="hidden">
       <h1>程序</h1>
-      <p class="lead">内置 Claude Code、Codex CLI 和 AI 浏览器，也可以添加其他命令行程序。开启「防火墙保护」后，该程序只能通过启动器联网（需要一次管理员授权）。</p>
+      <p class="lead">内置 Claude Code、Claude 桌面版、Codex CLI 和 AI 浏览器，也可以添加其他命令行程序或桌面应用（含微软商店应用）。开启「防火墙保护」后，该程序只能通过启动器联网（需要一次管理员授权）。</p>
       <div id="progCards"></div>
       <div class="card">
         <h2>添加自定义程序</h2>
@@ -170,7 +170,10 @@ label.chk{display:flex;gap:8px;align-items:center;cursor:pointer}
           <div class="grow"><div class="faint">检测网址（启动前必须能访问，例如该服务的 API 地址）</div><input type="text" id="cCheck" placeholder="https://"></div>
           <div style="width:180px"><div class="faint">视为可达的状态码</div><input type="text" id="cCodes" value="200,401"></div>
         </div>
-        <label class="chk" style="margin-bottom:12px"><input type="checkbox" id="cProj" checked> 需要项目文件夹</label>
+        <div class="row" style="margin-bottom:10px">
+          <div class="grow"><div class="faint">类型</div><select id="cKind"><option value="cli">命令行程序（读 HTTPS_PROXY）</option><option value="app">桌面应用（Electron / Chromium 内核，含商店应用）</option></select></div>
+        </div>
+        <label class="chk" style="margin-bottom:12px" id="cProjRow"><input type="checkbox" id="cProj" checked> 需要项目文件夹</label>
         <button class="btn primary" id="cSave">添加</button>
       </div>
     </section>
@@ -276,7 +279,7 @@ function selProfile(){return profiles.find(p=>p.id===selected)||profiles[0]}
 
 function renderProgList(){
   $('#progList').innerHTML=profiles.map(p=>`<button class="prog ${p.id===selected?'on':''}" data-id="${esc(p.id)}">
-    <b>${esc(p.name)}</b><span>${p.exe?(p.protected?'已开启防火墙保护':(p.kind==='browser'?'Chrome / Edge 独立配置':'已找到')):'未找到程序'}</span></button>`).join('');
+    <b>${esc(p.name)}</b><span>${p.exe?(p.protected?'已开启防火墙保护':(p.kind==='browser'?'Chrome / Edge 独立配置':(p.kind==='app'?'桌面应用 · 已找到':'已找到'))):'未找到程序'}</span></button>`).join('');
   document.querySelectorAll('.prog').forEach(b=>b.onclick=()=>{selected=b.dataset.id;call('kSelect',selected);projectTouched=false;renderProgList();syncProject()});
 }
 function syncProject(){
@@ -295,11 +298,11 @@ async function loadProfiles(){
   $('#progCards').innerHTML=profiles.map(p=>`<div class="card"><h2>${esc(p.name)} ${p.builtin?'<span class="faint">内置</span>':''}</h2>
     <dl class="kv"><dt>程序</dt><dd>${p.exe?esc(p.exe):'<span style="color:var(--danger)">没有找到</span>'}</dd>
     ${p.checkURL?`<dt>检测网址</dt><dd>${esc(p.checkURL)}</dd>`:''}
-    ${p.kind==='cli'?`<dt>防火墙保护</dt><dd>${!p.exe?'—':(!p.protectable?'不支持（'+esc(p.exeBase)+' 是通用运行环境）':(p.protected?'<span style="color:var(--ok)">已开启</span>':'未开启'))}</dd>`:''}
+    ${p.kind==='cli'||p.kind==='app'?`<dt>防火墙保护</dt><dd>${!p.exe?'—':(!p.protectable?'不支持（'+esc(p.exeBase)+' 是通用运行环境）':(p.protected?'<span style="color:var(--ok)">已开启</span>':'未开启'))}</dd>`:''}
     ${p.note?`<dt>说明</dt><dd class="muted">${esc(p.note)}</dd>`:''}</dl>
     <div class="row" style="margin-top:12px">
       ${p.kind!=='browser'?`<button class="btn small" data-act="exe" data-id="${esc(p.id)}">指定程序路径</button>`:''}
-      ${p.kind==='cli'&&p.exe&&p.protectable?`<button class="btn small" data-act="${p.protected?'unprotect':'protect'}" data-id="${esc(p.id)}">${p.protected?'关闭防火墙保护':'开启防火墙保护'}</button>`:''}
+      ${(p.kind==='cli'||p.kind==='app')&&p.exe&&p.protectable?`<button class="btn small" data-act="${p.protected?'unprotect':'protect'}" data-id="${esc(p.id)}">${p.protected?'关闭防火墙保护':'开启防火墙保护'}</button>`:''}
       ${!p.builtin?`<button class="btn small" data-act="del" data-id="${esc(p.id)}">删除</button>`:''}
     </div></div>`).join('');
   document.querySelectorAll('#progCards [data-act]').forEach(b=>b.onclick=async()=>{
@@ -318,11 +321,13 @@ $('#stopBtn').onclick=()=>call('kStop');
 $('#openCheck').onclick=()=>call('kOpenBrowser','');
 $('#openLogin').onclick=()=>{const u=$('#loginUrl').value.trim();if(!u)return toast('请先粘贴链接');call('kOpenBrowser',u).then(()=>$('#loginUrl').value='')};
 $('#openBrowser').onclick=()=>call('kOpenBrowser','').then(()=>document.querySelector('nav button[data-page=home]').click());
+$('#cKind').onchange=()=>$('#cProjRow').classList.toggle('hidden',$('#cKind').value==='app');
+$('#checks').addEventListener('click',e=>{if(e.target.closest('[data-close-app]'))call('kCloseApp',state&&state.profileID||selected)});
 $('#cPick').onclick=async()=>{const f=await call('kPickExe');if(f)$('#cExe').value=f};
 $('#cSave').onclick=async()=>{
   const codes=$('#cCodes').value.split(/[,，\s]+/).map(Number).filter(Boolean);
   await call('kSaveProfile',{name:$('#cName').value.trim(),exe:$('#cExe').value.trim(),
-    args:$('#cArgs').value.trim()?$('#cArgs').value.trim().split(/\s+/):[],checkURL:$('#cCheck').value.trim(),okCodes:codes,needsProject:$('#cProj').checked});
+    args:$('#cArgs').value.trim()?$('#cArgs').value.trim().split(/\s+/):[],checkURL:$('#cCheck').value.trim(),okCodes:codes,kind:$('#cKind').value,needsProject:$('#cKind').value==='cli'&&$('#cProj').checked});
   ['#cName','#cExe','#cArgs','#cCheck'].forEach(s=>$(s).value='');toast('已添加');loadProfiles();
 };
 
@@ -362,7 +367,7 @@ function render(st){
   $('#reportCard').classList.toggle('hidden',!r);
   if(r){
     $('#reportFor').textContent=st.profileName||'';
-    $('#checks').innerHTML=r.items.map(i=>`<li><span class="ic ${i.status}">${ICON[i.status]}</span><div><b>${esc(i.name)}</b><small>${esc(i.detail)}</small></div></li>`).join('');
+    $('#checks').innerHTML=r.items.map(i=>`<li><span class="ic ${i.status}">${ICON[i.status]}</span><div><b>${esc(i.name)}</b><small>${esc(i.detail)}</small>${i.id==='running'&&!running&&!checking?'<div style="margin-top:6px"><button class="btn small" data-close-app>关闭并重试</button></div>':''}</div></li>`).join('');
   }
   if(running){
     $('#runName').textContent=st.profileName;

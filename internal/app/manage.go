@@ -10,6 +10,7 @@ import (
 
 	"github.com/xiaofujie369/koyun-ai-launcher/internal/fw"
 	"github.com/xiaofujie369/koyun-ai-launcher/internal/koyun"
+	"github.com/xiaofujie369/koyun-ai-launcher/internal/proc"
 	"github.com/xiaofujie369/koyun-ai-launcher/internal/profile"
 	"github.com/xiaofujie369/koyun-ai-launcher/internal/report"
 )
@@ -36,9 +37,10 @@ func (a *App) Profiles() []ProfileView {
 		v := ProfileView{Profile: p, Exe: profile.Resolve(p), LastProject: projects[p.ID]}
 		if v.Exe != "" {
 			v.ExeBase = filepath.Base(v.Exe)
-			if p.Kind == profile.KindCLI {
-				v.Protectable = profile.Protectable(v.Exe)
-				v.Protected = v.Protectable && fw.Exists(v.Exe)
+			if p.Kind == profile.KindCLI || p.Kind == profile.KindApp {
+				real := profile.RealExe(v.Exe)
+				v.Protectable = profile.Protectable(real)
+				v.Protected = v.Protectable && fw.Exists(real)
 			}
 		}
 		out = append(out, v)
@@ -47,7 +49,7 @@ func (a *App) Profiles() []ProfileView {
 }
 
 func (a *App) SetExe(id, path string) error {
-	if profile.StoreApp(path) {
+	if p, ok := a.profile(id); ok && p.Kind != profile.KindApp && profile.StoreApp(path) {
 		return errors.New(profile.ErrStoreApp)
 	}
 	a.mu.Lock()
@@ -67,8 +69,14 @@ func (a *App) SaveCustom(p profile.Profile) error {
 	if p.Name == "" || p.Exe == "" {
 		return errors.New("请填写名称和程序路径")
 	}
-	if profile.StoreApp(p.Exe) {
+	if p.Kind != profile.KindApp {
+		p.Kind = profile.KindCLI
+	}
+	if p.Kind == profile.KindCLI && profile.StoreApp(p.Exe) {
 		return errors.New(profile.ErrStoreApp)
+	}
+	if p.Kind == profile.KindApp {
+		p.NeedsProject = false
 	}
 	if p.CheckURL != "" && !strings.HasPrefix(p.CheckURL, "https://") {
 		return errors.New("检测网址需要以 https:// 开头")
@@ -77,7 +85,7 @@ func (a *App) SaveCustom(p profile.Profile) error {
 		p.OKCodes = []int{200}
 	}
 	p.ID = fmt.Sprintf("custom-%d", time.Now().UnixNano())
-	p.Kind, p.Builtin = profile.KindCLI, false
+	p.Builtin = false
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.cfg.Custom = append(a.cfg.Custom, p)
@@ -104,7 +112,7 @@ func (a *App) Protect(id string, on bool) error {
 	if !ok {
 		return errors.New("找不到该程序配置")
 	}
-	exe := profile.Resolve(p)
+	exe := profile.RealExe(profile.Resolve(p))
 	if exe == "" || !profile.Protectable(exe) {
 		return errors.New("该程序不能单独开启防火墙保护")
 	}
@@ -125,6 +133,29 @@ func (a *App) Protect(id string, on bool) error {
 		}
 	}()
 	return nil
+}
+
+// CloseApp quits a desktop app that is already running outside the launcher,
+// then starts a session for it.
+func (a *App) CloseApp(id string) error {
+	p, ok := a.profile(id)
+	if !ok || p.Kind != profile.KindApp {
+		return errors.New("只有桌面应用可以这样关闭")
+	}
+	exe := profile.Resolve(p)
+	if exe == "" {
+		return errors.New("没有找到该程序")
+	}
+	root := profile.InstallRoot(exe)
+	proc.KillUnder(root)
+	for i := 0; i < 30 && len(proc.Under(root)) > 0; i++ {
+		time.Sleep(100 * time.Millisecond)
+	}
+	if n := len(proc.Under(root)); n > 0 {
+		return fmt.Errorf("还有 %d 个进程没能结束，请在任务管理器里结束后重试", n)
+	}
+	a.log("info", "已关闭在启动器外运行的 %s", p.Name)
+	return a.Launch(id, "")
 }
 
 type Settings struct {

@@ -10,7 +10,7 @@
   try {
     await sleep(1500);
     ok(q('#kDetail').textContent.includes('日本'), 'KoyunVPN status not rendered');
-    ok(document.querySelectorAll('.prog').length === 4, 'program cards not rendered');
+    ok(document.querySelectorAll('.prog').length === 5, 'program cards not rendered');
     ok(q('.prog.on') && q('.prog.on').dataset.id === 'codex', 'saved selection not restored');
     q('.prog[data-id=claude-code]').click(); await sleep(100);
     ok(called('kSelect'), 'selecting a program does not save');
@@ -25,11 +25,13 @@
       ok(visible('#page-' + p), 'page not shown: ' + p);
     }
     nav('programs'); await sleep(300);
-    ok(q('#progCards').children.length === 4, 'program page empty');
+    ok(q('#progCards').children.length === 5, 'program page empty');
+    ok(q('#progCards').textContent.includes('Claude 桌面版'), 'desktop app card missing');
     const prot = q('#progCards [data-act=protect]');
     ok(prot, 'no protect button'); prot && prot.click(); await sleep(100);
     ok(called('kProtect'), 'protect does nothing');
-    q('#cName').value = 'X'; q('#cExe').value = 'C:\\x.exe'; q('#cSave').click(); await sleep(100);
+    q('#cName').value = 'X'; q('#cExe').value = 'C:\\x.exe'; q('#cKind').value = 'app'; q('#cKind').onchange(); q('#cSave').click(); await sleep(100);
+    ok(q('#cProjRow').classList.contains('hidden'), 'project option shown for desktop app');
     ok(called('kSaveProfile'), 'add custom program does nothing');
     nav('browser'); await sleep(200); q('#openBrowser').click(); await sleep(200);
     ok(called('kOpenBrowser'), 'open browser does nothing');
@@ -41,6 +43,12 @@
     ok(called('kFeedback'), 'feedback does nothing');
 
     nav('home');
+    Object.assign(window.__state, { phase: 'idle', profileID: 'claude-desktop', profileName: 'Claude 桌面版',
+      report: { items: [{ id: 'running', name: '程序状态', status: 'fail', detail: '已经在运行' }] } });
+    await sleep(1000);
+    const close = q('#checks [data-close-app]');
+    ok(close, 'close-and-retry button missing'); close && close.click(); await sleep(100);
+    ok(called('kCloseApp'), 'close-and-retry does nothing');
     Object.assign(window.__state, {
       phase: 'running', profileID: 'claude-code', profileName: 'Claude Code', project: 'C:\\proj', startedAt: Date.now() - 5000,
       report: { items: [{ id: 'exit', name: '出口 IP', status: 'ok', detail: '1.2.3.4' }, { id: 'risk', name: 'IP 质量', status: 'warn', detail: 'x' }],

@@ -14,9 +14,65 @@ import (
 )
 
 type Group struct {
-	mu   sync.Mutex
-	job  windows.Handle
-	pids []int
+	mu    sync.Mutex
+	job   windows.Handle
+	pids  []int
+	roots []string // install folders whose processes belong to the session
+}
+
+// Track adds an install folder: every process running from it counts as part
+// of the group and is killed with it. Used for Microsoft Store apps, which may
+// run outside the job.
+func (g *Group) Track(root string) {
+	g.mu.Lock()
+	g.roots = append(g.roots, root)
+	g.mu.Unlock()
+}
+
+// Under lists the processes whose executable lies inside root.
+func Under(root string) []int {
+	root = strings.TrimRight(strings.ToLower(root), `\`) + `\`
+	snap, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
+	if err != nil {
+		return nil
+	}
+	defer windows.CloseHandle(snap)
+	var pe windows.ProcessEntry32
+	pe.Size = uint32(unsafe.Sizeof(pe))
+	var out []int
+	for err = windows.Process32First(snap, &pe); err == nil; err = windows.Process32Next(snap, &pe) {
+		if pe.ProcessID == 0 || pe.ProcessID == uint32(os.Getpid()) {
+			continue
+		}
+		if strings.HasPrefix(strings.ToLower(imagePath(pe.ProcessID)), root) {
+			out = append(out, int(pe.ProcessID))
+		}
+	}
+	return out
+}
+
+func imagePath(pid uint32) string {
+	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
+	if err != nil {
+		return ""
+	}
+	defer windows.CloseHandle(h)
+	buf := make([]uint16, windows.MAX_LONG_PATH)
+	n := uint32(len(buf))
+	if windows.QueryFullProcessImageName(h, 0, &buf[0], &n) != nil {
+		return ""
+	}
+	return windows.UTF16ToString(buf[:n])
+}
+
+// KillUnder terminates every process running from root.
+func KillUnder(root string) {
+	for _, pid := range Under(root) {
+		if h, err := windows.OpenProcess(windows.PROCESS_TERMINATE, false, uint32(pid)); err == nil {
+			windows.TerminateProcess(h, 1)
+			windows.CloseHandle(h)
+		}
+	}
 }
 
 func NewGroup() (*Group, error) {
@@ -98,18 +154,27 @@ func (g *Group) Start(s Spec) (int, error) {
 		flags |= windows.CREATE_NEW_CONSOLE
 	}
 	var pi windows.ProcessInformation
-	if err := windows.CreateProcess(exeP, cmdP, nil, nil, false, flags, envBlock(s.Env), dirP, &si, &pi); err != nil {
+	err = windows.CreateProcess(exeP, cmdP, nil, nil, false, flags, envBlock(s.Env), dirP, &si, &pi)
+	suspended := err == nil
+	if err != nil && s.Loose {
+		// Some Store aliases refuse CREATE_SUSPENDED; start normally and
+		// rely on Track for the rest.
+		err = windows.CreateProcess(exeP, cmdP, nil, nil, false, flags&^windows.CREATE_SUSPENDED, envBlock(s.Env), dirP, &si, &pi)
+	}
+	if err != nil {
 		return 0, fmt.Errorf("启动 %s 失败：%w", filepath.Base(s.Exe), err)
 	}
 	defer windows.CloseHandle(pi.Thread)
 	defer windows.CloseHandle(pi.Process)
-	if err := windows.AssignProcessToJobObject(g.job, pi.Process); err != nil {
+	if err := windows.AssignProcessToJobObject(g.job, pi.Process); err != nil && !s.Loose {
 		windows.TerminateProcess(pi.Process, 1)
 		return 0, fmt.Errorf("无法把程序放进受管进程组：%w", err)
 	}
-	if _, err := windows.ResumeThread(pi.Thread); err != nil {
-		windows.TerminateProcess(pi.Process, 1)
-		return 0, err
+	if suspended {
+		if _, err := windows.ResumeThread(pi.Thread); err != nil {
+			windows.TerminateProcess(pi.Process, 1)
+			return 0, err
+		}
 	}
 	g.pids = append(g.pids, int(pi.ProcessId))
 	return int(pi.ProcessId), nil
@@ -127,12 +192,16 @@ func (g *Group) Active() int {
 	if g.job == 0 {
 		return 0
 	}
+	n := 0
 	var info jobAccounting
 	if err := windows.QueryInformationJobObject(g.job, windows.JobObjectBasicAccountingInformation,
-		uintptr(unsafe.Pointer(&info)), uint32(unsafe.Sizeof(info)), nil); err != nil {
-		return 0
+		uintptr(unsafe.Pointer(&info)), uint32(unsafe.Sizeof(info)), nil); err == nil {
+		n = int(info.ActiveProcesses)
 	}
-	return int(info.ActiveProcesses)
+	for _, r := range g.roots {
+		n += len(Under(r))
+	}
+	return n
 }
 
 // Kill terminates every process in the group. Safe to call more than once.
@@ -145,6 +214,9 @@ func (g *Group) Kill() {
 	windows.TerminateJobObject(g.job, 1)
 	windows.CloseHandle(g.job)
 	g.job = 0
+	for _, r := range g.roots {
+		KillUnder(r)
+	}
 }
 
 // PIDs lists the programs started directly (not their children).
