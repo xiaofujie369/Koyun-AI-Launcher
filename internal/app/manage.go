@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"fmt"
+	"net"
 	"path/filepath"
 	"strings"
 	"time"
@@ -142,4 +143,20 @@ func (a *App) SaveSettings(lang string, followTZ bool, apiPath string) error {
 	defer a.mu.Unlock()
 	a.cfg.Lang, a.cfg.FollowTZ, a.cfg.APIPath = lang, followTZ, strings.TrimSpace(apiPath)
 	return a.cfg.Save()
+}
+
+// UpdateProxy returns KoyunVPN's local proxy (current selection) when it is
+// connected, so update downloads from GitHub go through the node.
+func (a *App) UpdateProxy() string {
+	info, err := koyun.Load(a.apiPath())
+	if err != nil {
+		return ""
+	}
+	addr := fmt.Sprintf("127.0.0.1:%d", info.TestPort)
+	c, err := net.DialTimeout("tcp", addr, 500*time.Millisecond)
+	if err != nil {
+		return ""
+	}
+	c.Close()
+	return fmt.Sprintf("http://%s:%s@%s", koyun.AppUser, info.TestSecret, addr)
 }

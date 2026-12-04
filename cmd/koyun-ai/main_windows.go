@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -14,6 +16,7 @@ import (
 	"github.com/xiaofujie369/koyun-ai-launcher/internal/app"
 	"github.com/xiaofujie369/koyun-ai-launcher/internal/fw"
 	"github.com/xiaofujie369/koyun-ai-launcher/internal/report"
+	"github.com/xiaofujie369/koyun-ai-launcher/internal/update"
 	"github.com/xiaofujie369/koyun-ai-launcher/ui"
 )
 
@@ -39,11 +42,24 @@ func main() {
 		return
 	}
 
-	// One launcher at a time: a second one could not own the session.
+	exe, _ := os.Executable()
+	update.Cleanup(exe)
+
+	// One launcher at a time: a second one could not own the session. Right
+	// after an update the old process may still be exiting, so wait for it.
 	name, _ := windows.UTF16PtrFromString("Local\\KoyunAILauncher")
-	if _, err := windows.CreateMutex(nil, false, name); err == windows.ERROR_ALREADY_EXISTS {
-		dialog.Message("Koyun AI 启动器已经在运行。").Title("Koyun AI").Info()
-		return
+	afterUpdate := len(os.Args) > 1 && os.Args[1] == "--after-update"
+	for i := 0; ; i++ {
+		h, err := windows.CreateMutex(nil, false, name)
+		if err != windows.ERROR_ALREADY_EXISTS {
+			break
+		}
+		windows.CloseHandle(h)
+		if !afterUpdate || i >= 40 {
+			dialog.Message("Koyun AI 启动器已经在运行。").Title("Koyun AI").Info()
+			return
+		}
+		time.Sleep(250 * time.Millisecond)
 	}
 
 	rep := report.New(statsURL, statsKey, app.DataDir(), version)
@@ -88,6 +104,32 @@ func main() {
 		return map[string]bool{"available": available, "on": on}
 	})
 	w.Bind("kSetTelemetry", core.SetTelemetry)
+
+	up := update.NewUpdater(version, exe, core.UpdateProxy)
+	go func() {
+		time.Sleep(5 * time.Second)
+		for {
+			up.Check()
+			time.Sleep(6 * time.Hour)
+		}
+	}()
+	w.Bind("kUpdateState", up.State)
+	w.Bind("kCheckUpdate", up.Check)
+	w.Bind("kDownloadUpdate", up.Download)
+	w.Bind("kRestart", func() error {
+		if !up.Ready() {
+			return errors.New("新版本还没有准备好")
+		}
+		go func() {
+			core.Shutdown()
+			cmd := exec.Command(exe, "--after-update")
+			if err := cmd.Start(); err != nil {
+				return
+			}
+			w.Dispatch(w.Terminate)
+		}()
+		return nil
+	})
 	w.Bind("kPickFolder", func() string {
 		dir, err := dialog.Directory().Title("选择项目文件夹").Browse()
 		if err != nil {

@@ -127,6 +127,10 @@ func (c *Client) Now(ctx context.Context, group string) (string, error) {
 	return v.Now, nil
 }
 
+// AppUser is the test-in user that follows KoyunVPN's current selection
+// (config_builder.dart appUser).
+const AppUser = "app"
+
 // Node is the node a session gets pinned to.
 type Node struct {
 	Tag  string // node tag in KoyunVPN

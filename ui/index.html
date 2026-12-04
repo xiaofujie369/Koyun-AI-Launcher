@@ -105,6 +105,7 @@ label.chk{display:flex;gap:8px;align-items:center;cursor:pointer}
         <div class="muted" id="kDetail"></div>
       </div>
 
+      <div id="updateBanner"></div>
       <div id="sessionBanner"></div>
 
       <div class="card" id="launchCard">
@@ -232,6 +233,10 @@ label.chk{display:flex;gap:8px;align-items:center;cursor:pointer}
       </div>
       <button class="btn primary" id="sSave">保存</button>
       <div class="card" style="margin-top:18px">
+        <h2>软件更新</h2>
+        <div class="row"><div class="grow muted" id="upText"></div><button class="btn small" id="upCheck">检查更新</button></div>
+      </div>
+      <div class="card">
         <h2>关于</h2>
         <p class="muted" style="margin:0">Koyun AI 启动器是开源免费软件（MIT 许可）。它不提供节点，需要配合 KoyunVPN 使用；它不能保证账号安全，请遵守各 AI 服务的使用条款。</p>
       </div>
@@ -365,7 +370,29 @@ function render(st){
   if(st.recent)$('#recent').innerHTML=st.recent.map(d=>`<option value="${esc(d)}">`).join('');
 }
 
-async function tick(){try{render(await window.kState())}catch(e){}setTimeout(tick,700)}
+function renderUpdate(u){
+  const v=u.latest?u.latest.version:'';
+  let banner='',text='当前版本 '+u.current;
+  switch(u.status){
+    case 'checking':text+=' · 正在检查…';break;
+    case 'latest':text+=' · 已是最新版本';break;
+    case 'available':text+=' · 发现新版本 '+v;
+      banner=`<div class="banner run row"><div class="grow">发现新版本 ${esc(v)}${u.latest.notes?'：'+esc(u.latest.notes.split('\n')[0]):''}</div><button class="btn small primary" data-up="dl">立即更新</button></div>`;break;
+    case 'downloading':text+=' · 正在下载 '+u.progress+'%';
+      banner=`<div class="banner run">正在下载新版本 ${esc(v)} · ${u.progress}%</div>`;break;
+    case 'ready':text+=' · 新版本已下载';
+      banner=`<div class="banner ok row"><div class="grow">新版本 ${esc(v)} 已准备好，重启启动器即可使用${state&&state.phase==='running'?'（会结束当前会话）':''}</div><button class="btn small primary" data-up="restart">立即重启</button></div>`;break;
+    case 'error':text+=' · '+u.error;
+      if(u.latest&&u.latest.version)banner=`<div class="banner fail row"><div class="grow">${esc(u.error)}</div><button class="btn small" data-up="dl">重试</button></div>`;break;
+  }
+  $('#upText').textContent=text;
+  if($('#updateBanner').dataset.html!==banner){
+    $('#updateBanner').dataset.html=banner;$('#updateBanner').innerHTML=banner;
+    document.querySelectorAll('[data-up]').forEach(b=>b.onclick=()=>call(b.dataset.up==='dl'?'kDownloadUpdate':'kRestart'));
+  }
+}
+$('#upCheck').onclick=()=>call('kCheckUpdate');
+async function tick(){try{render(await window.kState());renderUpdate(await window.kUpdateState())}catch(e){}setTimeout(tick,700)}
 (async()=>{
   const info=await call('kInfo');$('#ver').textContent='v'+info.version;
   await loadProfiles();tick();
