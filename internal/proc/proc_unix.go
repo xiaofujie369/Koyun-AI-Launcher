@@ -60,8 +60,17 @@ func (g *Group) Kill() {
 // Track is a no-op on Unix.
 func (g *Group) Track(root string) {}
 
+// Process is a running program found by Find.
+type Process struct {
+	PID  int    `json:"pid"`
+	Path string `json:"path"`
+}
+
 // Under lists processes whose executable lies in root (Windows only).
 func Under(root string) []int { return nil }
+
+// Find is Windows only.
+func Find(root string) []Process { return nil }
 
 // KillUnder is Windows only.
 func KillUnder(root string) {}

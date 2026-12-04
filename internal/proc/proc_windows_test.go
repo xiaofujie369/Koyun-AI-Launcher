@@ -5,6 +5,8 @@ import (
 	"os/exec"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/windows"
 )
 
 // A child started by the program must die with the group too.
@@ -75,5 +77,17 @@ func TestTrackedFolder(t *testing.T) {
 	case <-done:
 	case <-time.After(5 * time.Second):
 		t.Fatal("tracked process survived Kill")
+	}
+}
+
+// Services (session 0) are never reported: only the user's own processes.
+func TestFindSkipsOtherSessions(t *testing.T) {
+	for _, p := range Find(os.Getenv("SystemRoot") + `\System32`) {
+		var s, mine uint32
+		windows.ProcessIdToSessionId(uint32(p.PID), &s)
+		windows.ProcessIdToSessionId(uint32(os.Getpid()), &mine)
+		if s != mine {
+			t.Fatalf("%v is in session %d, mine %d", p, s, mine)
+		}
 	}
 }

@@ -29,9 +29,31 @@ func (g *Group) Track(root string) {
 	g.mu.Unlock()
 }
 
+// Process is a running program found by Find.
+type Process struct {
+	PID  int    `json:"pid"`
+	Path string `json:"path"`
+}
+
 // Under lists the processes whose executable lies inside root.
 func Under(root string) []int {
+	var pids []int
+	for _, p := range Find(root) {
+		pids = append(pids, p.PID)
+	}
+	return pids
+}
+
+// Find lists the processes in the user's own logon session whose executable
+// lies inside root. Services from the same folder (session 0, e.g. the Claude
+// desktop app's background service) are not part of the app the user starts
+// and are skipped: they keep running after the app quits.
+func Find(root string) []Process {
 	root = strings.TrimRight(strings.ToLower(root), `\`) + `\`
+	var mySession uint32
+	if windows.ProcessIdToSessionId(uint32(os.Getpid()), &mySession) != nil {
+		return nil
+	}
 	snap, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
 	if err != nil {
 		return nil
@@ -39,13 +61,17 @@ func Under(root string) []int {
 	defer windows.CloseHandle(snap)
 	var pe windows.ProcessEntry32
 	pe.Size = uint32(unsafe.Sizeof(pe))
-	var out []int
+	var out []Process
 	for err = windows.Process32First(snap, &pe); err == nil; err = windows.Process32Next(snap, &pe) {
 		if pe.ProcessID == 0 || pe.ProcessID == uint32(os.Getpid()) {
 			continue
 		}
-		if strings.HasPrefix(strings.ToLower(imagePath(pe.ProcessID)), root) {
-			out = append(out, int(pe.ProcessID))
+		var sess uint32
+		if windows.ProcessIdToSessionId(pe.ProcessID, &sess) != nil || sess != mySession {
+			continue
+		}
+		if path := imagePath(pe.ProcessID); strings.HasPrefix(strings.ToLower(path), root) {
+			out = append(out, Process{PID: int(pe.ProcessID), Path: path})
 		}
 	}
 	return out

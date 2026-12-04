@@ -370,9 +370,24 @@ func (a *App) prepare(ctx context.Context, p profile.Profile, project string) (*
 			items = append(items, protectionItem(profile.RealExe(exe)))
 		}
 		if p.Kind == profile.KindApp {
-			if pids := proc.Under(profile.InstallRoot(exe)); len(pids) > 0 {
+			root := profile.InstallRoot(exe)
+			if procs := proc.Find(root); len(procs) > 0 {
+				names := map[string]int{}
+				var order []string
+				for _, pr := range procs {
+					n := filepath.Base(pr.Path)
+					if names[n] == 0 {
+						order = append(order, n)
+					}
+					names[n]++
+				}
+				var list []string
+				for _, n := range order {
+					list = append(list, fmt.Sprintf("%s ×%d", n, names[n]))
+				}
+				a.log("info", "安装目录 %s 下仍在运行：%v", root, procs)
 				items = append(items, check.Item{ID: "running", Name: "程序状态", Status: check.Fail,
-					Detail: fmt.Sprintf("%s 已经在运行（%d 个进程），新启动的会交给它、不走启动器的网络。请先完全退出：右键右下角托盘图标 →「退出」，或点下方「关闭并重试」", p.Name, len(pids))})
+					Detail: fmt.Sprintf("%s 已经在运行（%s），新启动的会交给它、不走启动器的网络。请先完全退出：右键右下角托盘图标 →「退出」，或点下方「关闭并重试」", p.Name, strings.Join(list, "、"))})
 			}
 		}
 	}
