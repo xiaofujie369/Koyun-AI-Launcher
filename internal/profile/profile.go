@@ -32,19 +32,35 @@ type Profile struct {
 }
 
 const (
-	BrowserID       = "browser"
-	ClaudeDesktopID = "claude-desktop"
+	BrowserID        = "browser"
+	ClaudeDesktopID  = "claude-desktop"
+	ChatGPTDesktopID = "chatgpt-desktop"
 )
+
+// findStoreAlias finds the execution alias of a Microsoft Store package whose
+// folder name starts with pkgPrefix (lower case), trying the usual alias names
+// first, then every alias.
+func findStoreAlias(pkgPrefix string, names ...string) string {
+	dir := filepath.Join(os.Getenv("LOCALAPPDATA"), "Microsoft", "WindowsApps")
+	match := func(alias string) bool {
+		return appExists(alias) && strings.Contains(strings.ToLower(AliasTarget(alias)), `\windowsapps\`+pkgPrefix)
+	}
+	for _, n := range names {
+		if a := filepath.Join(dir, n); match(a) {
+			return a
+		}
+	}
+	all, _ := filepath.Glob(filepath.Join(dir, "*.exe"))
+	for _, a := range all {
+		if match(a) {
+			return a
+		}
+	}
+	return ""
+}
 
 func Builtins() []Profile {
 	return []Profile{
-		{
-			ID: "claude-code", Name: "Claude Code", Kind: KindCLI, Builtin: true, NeedsProject: true,
-			CheckURL:     "https://api.anthropic.com/v1/models",
-			CheckHeaders: map[string]string{"anthropic-version": "2023-06-01"},
-			OKCodes:      []int{200, 401},
-			Note:         "推荐官方原生安装（claude.exe）。npm 安装的版本运行在 node.exe 上，无法开启防火墙保护",
-		},
 		{
 			ID: ClaudeDesktopID, Name: "Claude 桌面版", Kind: KindApp, Builtin: true,
 			CheckURL:     "https://api.anthropic.com/v1/models",
@@ -53,9 +69,10 @@ func Builtins() []Profile {
 			Note:         "微软商店版和官网安装版都支持。启动前要完全退出 Claude（包括右下角托盘图标），否则它不会走启动器的网络",
 		},
 		{
-			ID: "codex", Name: "Codex CLI", Kind: KindCLI, Builtin: true, NeedsProject: true,
+			ID: ChatGPTDesktopID, Name: "ChatGPT 桌面版", Kind: KindApp, Builtin: true,
 			CheckURL: "https://api.openai.com/v1/models",
 			OKCodes:  []int{200, 401},
+			Note:     "微软商店版。启动前要完全退出 ChatGPT（包括托盘图标），否则它不会走启动器的网络",
 		},
 		{
 			ID: BrowserID, Name: "AI 浏览器", Kind: KindBrowser, Builtin: true,
@@ -79,34 +96,18 @@ func Resolve(p Profile) string {
 		return ""
 	}
 	switch p.ID {
-	case "claude-code":
-		return first(
-			filepath.Join(home(), ".local", "bin", "claude.exe"),
-			lookPath("claude.exe"),
-			filepath.Join(os.Getenv("APPDATA"), "npm", "claude.cmd"),
-			lookPath("claude.cmd"),
-		)
-	case "codex":
-		// Run the native binary behind the npm shim, so the firewall rule can target it.
-		npm := filepath.Join(os.Getenv("APPDATA"), "npm")
-		return first(
-			findCodexNative(filepath.Join(npm, "node_modules", "@openai")),
-			lookPath("codex.exe"),
-			filepath.Join(npm, "codex.cmd"),
-			lookPath("codex.cmd"),
-		)
 	case BrowserID:
 		path, _ := FindBrowser()
 		return path
 	case ClaudeDesktopID:
 		local := os.Getenv("LOCALAPPDATA")
-		// Store version: the execution alias, if it points at the Claude package.
-		if alias := filepath.Join(local, "Microsoft", "WindowsApps", "claude.exe"); appExists(alias) &&
-			strings.Contains(strings.ToLower(AliasTarget(alias)), `\windowsapps\claude_`) {
+		if alias := findStoreAlias("claude_", "claude.exe"); alias != "" {
 			return alias
 		}
 		// Installer version (Squirrel).
 		return first(filepath.Join(local, "AnthropicClaude", "claude.exe"))
+	case ChatGPTDesktopID:
+		return findStoreAlias("openai.chatgpt", "ChatGPT.exe")
 	}
 	return ""
 }
@@ -157,24 +158,6 @@ func Protectable(exe string) bool {
 		return false
 	}
 	return true
-}
-
-func findCodexNative(root string) string {
-	var found string
-	filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
-		if err != nil {
-			return filepath.SkipDir
-		}
-		if strings.Count(strings.TrimPrefix(path, root), string(os.PathSeparator)) > 7 {
-			return filepath.SkipDir
-		}
-		if !d.IsDir() && strings.EqualFold(d.Name(), "codex.exe") {
-			found = path
-			return filepath.SkipAll
-		}
-		return nil
-	})
-	return found
 }
 
 func home() string { h, _ := os.UserHomeDir(); return h }

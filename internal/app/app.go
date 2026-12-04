@@ -356,10 +356,8 @@ func (a *App) prepare(ctx context.Context, p profile.Profile, project string) (*
 		switch {
 		case profile.StoreApp(p.Exe):
 			detail = profile.ErrStoreApp
-		case p.ID == "claude-code":
-			detail = "没有找到 Claude Code 命令行版。在 PowerShell 运行 irm https://claude.ai/install.ps1 | iex 安装后重新检测（Claude 桌面版不能用）"
-		case p.ID == "codex":
-			detail = "没有找到 Codex CLI。安装 Node.js 后运行 npm i -g @openai/codex，再重新检测"
+		case p.ID == profile.ChatGPTDesktopID:
+			detail = "没有找到 ChatGPT 桌面版。请从微软商店安装；已安装仍找不到时，请在「反馈问题」页提交"
 		case p.ID == profile.ClaudeDesktopID:
 			detail = "没有找到 Claude 桌面版。可从微软商店或 claude.ai/download 安装"
 		}
@@ -432,6 +430,8 @@ func (a *App) start(s *session, project string) error {
 	case profile.KindApp:
 		spec.Args = append(append([]string(nil), p.Args...), profile.AppArgs(s.relay.URL(), a.lang())...)
 		spec.Loose = true
+		// WebView2-based apps ignore their command line but read this variable.
+		spec.Env = setEnv(spec.Env, "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", strings.Join(profile.AppArgs(s.relay.URL(), a.lang()), " "))
 		group.Track(profile.InstallRoot(exe))
 	default:
 		spec.Dir, spec.NewConsole, spec.Title = project, true, "Koyun AI · "+p.Name

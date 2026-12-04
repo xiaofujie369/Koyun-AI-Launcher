@@ -1,17 +1,17 @@
 # Koyun AI 启动器
 
-配合 [KoyunVPN](https://github.com/xiaofujie369/koyun_vpn) 使用的 AI 程序启动器：在启动 Claude Code、Codex CLI 等程序之前检测网络环境，让它们只能通过节点联网，并在网络出问题时立即结束这些程序。
+配合 [KoyunVPN](https://github.com/xiaofujie369/koyun_vpn) 使用的 AI 程序启动器：在启动 Claude、ChatGPT 桌面版等程序之前检测网络环境，让它们只能通过节点联网，并在网络出问题时立即结束这些程序。
 
 开源免费，MIT 许可。目前只有 Windows 版（Windows 10 / 11，x64）。
 
 ## 怎么用
 
 1. 打开 KoyunVPN，连接一个节点。建议手动选固定节点，不要用"自动选择"。
-2. 打开 Koyun AI 启动器，选择程序和项目文件夹，点 **检测并启动**。
+2. 先完全退出要用的程序（包括托盘图标），再打开 Koyun AI 启动器，选择程序，点 **检测并启动**。
 3. 所有检测通过后，程序会在一个新窗口中启动。
 4. 用完点 **结束会话**，或直接关闭启动器。
 
-Claude Code 首次登录时会显示一个链接。把它粘贴到启动器的输入框，点 **在 AI 浏览器打开**，登录过程也只会走节点。
+需要在浏览器里打开的链接，可以粘贴到启动器的输入框，点 **在 AI 浏览器打开**，这样也只会走节点。
 
 ## 它做了什么
 
@@ -48,14 +48,16 @@ Claude Code 首次登录时会显示一个链接。把它粘贴到启动器的�
 
 ## 支持的程序
 
-- **Claude Code**：推荐[官方原生安装](https://docs.anthropic.com/en/docs/claude-code/setup)：PowerShell 运行 `irm https://claude.ai/install.ps1 | iex`，程序在 `%USERPROFILE%\.local\bin\claude.exe`。**Claude 桌面版（微软商店应用）不能用**，启动器会自动跳过它。npm 安装的版本运行在 `node.exe` 上，不能单独开启防火墙保护。
-- **Claude 桌面版**：微软商店版和官网安装版都支持。启动器通过 Chromium 启动参数 `--proxy-server` 让它只走锁定的节点；商店版通过 `%LOCALAPPDATA%\Microsoft\WindowsApps\claude.exe` 启动，并按安装目录管理它的所有进程。启动前必须完全退出 Claude（包括托盘图标），检测页有「关闭并重试」按钮。已知限制：界面时区跟随系统；Claude 桌面版更新后安装目录会变，需要重新开启防火墙保护。
-- **Codex CLI**：自动找到 npm 包里的原生 `codex.exe`。
-- **自定义程序**：
-  - 命令行程序：任何支持 `HTTPS_PROXY` 环境变量的程序；
-  - 桌面应用：Electron / Chromium 内核的程序，包括微软商店应用（路径选 `%LOCALAPPDATA%\Microsoft\WindowsApps` 下的同名 .exe）。
+- **Claude 桌面版**：微软商店版和官网安装版都支持。
+- **ChatGPT 桌面版**：微软商店版。
+- **自定义桌面应用**：Electron 或 WebView2 内核的程序，包括其他微软商店应用（路径选 `%LOCALAPPDATA%\Microsoft\WindowsApps` 下的同名 .exe）。需要填一个检测网址，启动前必须能访问。
+- 高级：自定义程序也可以选「命令行程序」类型（读 `HTTPS_PROXY` 的程序，如 Claude Code）。
 
-  需要填一个检测网址，启动前必须能访问。
+桌面应用的接管方式：
+- 启动参数 `--proxy-server`（Electron）和环境变量 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`（WebView2）都指向启动器的本地转发端口，同时关闭 QUIC 和不经代理的 WebRTC；
+- 商店应用通过执行别名启动（读取别名的重解析点得到真实路径），并按安装目录管理它在当前用户会话里的所有进程。同目录下的后台系统服务不计入；
+- 这类应用只允许一个实例：启动前必须完全退出（包括托盘图标），检测页有「关闭并重试」按钮；
+- 已知限制：界面时区跟随系统；应用更新后安装目录会变，需要重新开启防火墙保护；用 Google 账号登录会跳到系统浏览器，建议用邮箱验证码登录。
 
 ## 更新
 

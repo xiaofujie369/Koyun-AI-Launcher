@@ -131,7 +131,7 @@ label.chk{display:flex;gap:8px;align-items:center;cursor:pointer}
         <h2>运行中 <span class="pill run"><span class="dot"></span><span id="runName"></span></span></h2>
         <dl class="kv" id="runKV"></dl>
         <div class="row" style="margin-top:14px">
-          <div class="grow"><input type="text" id="loginUrl" placeholder="粘贴登录链接，在 AI 浏览器中打开（例如 Claude Code 登录时显示的链接）"></div>
+          <div class="grow"><input type="text" id="loginUrl" placeholder="粘贴链接，在 AI 浏览器中打开（例如登录链接）"></div>
           <button class="btn small" id="openLogin">在 AI 浏览器打开</button>
           <button class="btn small" id="openCheck">打开检测页</button>
           <button class="btn danger" id="stopBtn">结束会话</button>
@@ -152,15 +152,15 @@ label.chk{display:flex;gap:8px;align-items:center;cursor:pointer}
     <!-- 程序 -->
     <section id="page-programs" class="hidden">
       <h1>程序</h1>
-      <p class="lead">内置 Claude Code、Claude 桌面版、Codex CLI 和 AI 浏览器，也可以添加其他命令行程序或桌面应用（含微软商店应用）。开启「防火墙保护」后，该程序只能通过启动器联网（需要一次管理员授权）。</p>
+      <p class="lead">内置 Claude 桌面版、ChatGPT 桌面版和 AI 浏览器，也可以添加其他桌面应用（含微软商店应用）。开启「防火墙保护」后，该程序只能通过启动器联网（需要一次管理员授权）。</p>
       <div id="progCards"></div>
       <div class="card">
         <h2>添加自定义程序</h2>
         <div class="row" style="margin-bottom:10px">
-          <div class="grow"><div class="faint">名称</div><input type="text" id="cName" placeholder="例如 Gemini CLI"></div>
+          <div class="grow"><div class="faint">名称</div><input type="text" id="cName" placeholder="例如 Perplexity"></div>
         </div>
         <div class="row" style="margin-bottom:10px">
-          <div class="grow"><div class="faint">程序路径（.exe 或 .cmd）</div><input type="text" id="cExe"></div>
+          <div class="grow"><div class="faint">程序路径（商店应用选 %LOCALAPPDATA%\Microsoft\WindowsApps 下的同名 .exe）</div><input type="text" id="cExe"></div>
           <button class="btn small" id="cPick" style="margin-top:16px">浏览…</button>
         </div>
         <div class="row" style="margin-bottom:10px">
@@ -171,9 +171,9 @@ label.chk{display:flex;gap:8px;align-items:center;cursor:pointer}
           <div style="width:180px"><div class="faint">视为可达的状态码</div><input type="text" id="cCodes" value="200,401"></div>
         </div>
         <div class="row" style="margin-bottom:10px">
-          <div class="grow"><div class="faint">类型</div><select id="cKind"><option value="cli">命令行程序（读 HTTPS_PROXY）</option><option value="app">桌面应用（Electron / Chromium 内核，含商店应用）</option></select></div>
+          <div class="grow"><div class="faint">类型</div><select id="cKind"><option value="app">桌面应用（Electron / WebView2 内核，含微软商店应用）</option><option value="cli">命令行程序（读 HTTPS_PROXY，高级）</option></select></div>
         </div>
-        <label class="chk" style="margin-bottom:12px" id="cProjRow"><input type="checkbox" id="cProj" checked> 需要项目文件夹</label>
+        <label class="chk hidden" style="margin-bottom:12px" id="cProjRow"><input type="checkbox" id="cProj" checked> 需要项目文件夹</label>
         <button class="btn primary" id="cSave">添加</button>
       </div>
     </section>
@@ -290,7 +290,7 @@ function syncProject(){
 
 async function loadProfiles(){
   profiles=await call('kProfiles');
-  if(!selected)selected=(await call('kSettings')).selected||'claude-code';
+  if(!selected)selected=(await call('kSettings')).selected||'claude-desktop';
   if(!profiles.find(p=>p.id===selected))selected=profiles[0].id;
   renderProgList();syncProject();
   const bi=profiles.find(p=>p.kind==='browser');

@@ -45,3 +45,14 @@ func BuildEnv(base []string, proxyURL, tz, lang string, extra map[string]string)
 	}
 	return out
 }
+
+// setEnv replaces or adds KEY=value (case-insensitive key, as on Windows).
+func setEnv(env []string, key, value string) []string {
+	out := env[:0:0]
+	for _, kv := range env {
+		if k, _, _ := strings.Cut(kv, "="); !strings.EqualFold(k, key) {
+			out = append(out, kv)
+		}
+	}
+	return append(out, key+"="+value)
+}
