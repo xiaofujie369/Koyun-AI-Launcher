@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/xiaofujie369/koyun-ai-launcher/internal/check"
 	"github.com/xiaofujie369/koyun-ai-launcher/internal/profile"
 	"github.com/xiaofujie369/koyun-ai-launcher/internal/testkit"
 )
@@ -17,6 +18,8 @@ import (
 
 func TestMain(m *testing.M) {
 	GuardTick, TraceInterval = 300*time.Millisecond, 2*time.Second
+	// CI runners sit on flagged datacenter IPs; IP quality is not what these tests check.
+	check.RiskAPI = ""
 	os.Exit(m.Run())
 }
 

@@ -5,6 +5,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -16,9 +17,11 @@ import (
 const (
 	TraceClaude = "https://claude.ai/cdn-cgi/trace"
 	TraceCF     = "https://1.1.1.1/cdn-cgi/trace"
-	RiskAPI     = "https://ip.net.coffee/api/iprisk/"
 	CheckPage   = "https://ip.net.coffee/claude/"
 )
+
+// RiskAPI is the IP quality lookup; tests clear it to skip the lookup.
+var RiskAPI = "https://ip.net.coffee/api/iprisk/"
 
 type Status string
 
@@ -200,7 +203,10 @@ func Run(ctx context.Context, proxyURL string, target *Target) *Report {
 	}
 
 	if rep.ExitIP != "" {
-		risk, err := GetRisk(ctx, c, rep.ExitIP)
+		risk, err := (*Risk)(nil), errors.New("已跳过")
+		if RiskAPI != "" {
+			risk, err = GetRisk(ctx, c, rep.ExitIP)
+		}
 		if err != nil {
 			rep.Timezone = CountryTZ(rep.Country)
 			rep.add("risk", "IP 质量", Warn, "ip.net.coffee 查询失败（%v），时区按国家推断", err)

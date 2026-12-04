@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"strings"
 	"syscall"
 	"unsafe"
 
@@ -36,12 +37,21 @@ type shellExecuteInfo struct {
 	process       windows.Handle
 }
 
+// netsh takes key=value tokens; a value with spaces must be written as
+// key="value", which Go's own argument quoting cannot produce.
 func netsh(args ...string) error {
-	cmd := exec.Command("netsh", append([]string{"advfirewall", "firewall"}, args...)...)
-	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}
+	line := `netsh advfirewall firewall`
+	for _, a := range args {
+		if k, v, ok := strings.Cut(a, "="); ok && strings.ContainsAny(v, " \t") {
+			a = k + `="` + v + `"`
+		}
+		line += " " + a
+	}
+	cmd := exec.Command("netsh")
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW, CmdLine: line}
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		return fmt.Errorf("netsh: %v %s", err, out)
+		return fmt.Errorf("netsh %v: %s", err, strings.TrimSpace(string(out)))
 	}
 	return nil
 }
