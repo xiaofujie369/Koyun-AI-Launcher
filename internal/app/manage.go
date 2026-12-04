@@ -47,6 +47,9 @@ func (a *App) Profiles() []ProfileView {
 }
 
 func (a *App) SetExe(id, path string) error {
+	if profile.StoreApp(path) {
+		return errors.New(profile.ErrStoreApp)
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	for i := range a.cfg.Custom {
@@ -63,6 +66,9 @@ func (a *App) SaveCustom(p profile.Profile) error {
 	p.Name = strings.TrimSpace(p.Name)
 	if p.Name == "" || p.Exe == "" {
 		return errors.New("请填写名称和程序路径")
+	}
+	if profile.StoreApp(p.Exe) {
+		return errors.New(profile.ErrStoreApp)
 	}
 	if p.CheckURL != "" && !strings.HasPrefix(p.CheckURL, "https://") {
 		return errors.New("检测网址需要以 https:// 开头")

@@ -48,7 +48,7 @@ Claude Code 首次登录时会显示一个链接。把它粘贴到启动器的�
 
 ## 支持的程序
 
-- **Claude Code**：推荐[官方原生安装](https://docs.anthropic.com/en/docs/claude-code/setup)（`claude.exe`）。npm 安装的版本运行在 `node.exe` 上，不能单独开启防火墙保护。
+- **Claude Code**：推荐[官方原生安装](https://docs.anthropic.com/en/docs/claude-code/setup)：PowerShell 运行 `irm https://claude.ai/install.ps1 | iex`，程序在 `%USERPROFILE%\.local\bin\claude.exe`。**Claude 桌面版（微软商店应用）不能用**，启动器会自动跳过它。npm 安装的版本运行在 `node.exe` 上，不能单独开启防火墙保护。
 - **Codex CLI**：自动找到 npm 包里的原生 `codex.exe`。
 - **自定义程序**：任何支持 `HTTPS_PROXY` 环境变量的命令行程序。需要填一个检测网址，启动前必须能访问。
 

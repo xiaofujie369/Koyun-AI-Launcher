@@ -352,7 +352,16 @@ func (a *App) prepare(ctx context.Context, p profile.Profile, project string) (*
 	items := []check.Item{{ID: "node", Name: "KoyunVPN 节点", Status: check.OK, Detail: node.Tag + "（本次会话锁定，不随自动选择切换）"}}
 	exe := profile.Resolve(p)
 	if exe == "" {
-		items = append(items, check.Item{ID: "exe", Name: "程序", Status: check.Fail, Detail: "没有找到 " + p.Name + "，请在「程序」页指定路径"})
+		detail := "没有找到 " + p.Name + "，请在「程序」页指定路径"
+		switch {
+		case profile.StoreApp(p.Exe):
+			detail = profile.ErrStoreApp
+		case p.ID == "claude-code":
+			detail = "没有找到 Claude Code 命令行版。在 PowerShell 运行 irm https://claude.ai/install.ps1 | iex 安装后重新检测（Claude 桌面版不能用）"
+		case p.ID == "codex":
+			detail = "没有找到 Codex CLI。安装 Node.js 后运行 npm i -g @openai/codex，再重新检测"
+		}
+		items = append(items, check.Item{ID: "exe", Name: "程序", Status: check.Fail, Detail: detail})
 	} else {
 		items = append(items, check.Item{ID: "exe", Name: "程序", Status: check.OK, Detail: exe})
 		if p.Kind == profile.KindCLI {

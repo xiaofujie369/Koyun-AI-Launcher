@@ -57,7 +57,7 @@ func Builtins() []Profile {
 // Resolve returns the executable to run for p, or "" when it cannot be found.
 func Resolve(p Profile) string {
 	if p.Exe != "" {
-		if fileExists(p.Exe) {
+		if !StoreApp(p.Exe) && fileExists(p.Exe) {
 			return p.Exe
 		}
 		return ""
@@ -163,16 +163,27 @@ func lookPath(name string) string {
 		if !filepath.IsAbs(dir) {
 			continue
 		}
-		if p := filepath.Join(dir, name); fileExists(p) {
+		if p := filepath.Join(dir, name); !StoreApp(p) && fileExists(p) {
 			return p
 		}
 	}
 	return ""
 }
 
+// StoreApp reports whether path is a Microsoft Store app or its execution alias
+// (%LOCALAPPDATA%\Microsoft\WindowsApps\claude.exe starts the Claude desktop
+// app, not Claude Code). Store apps run in their own container and cannot be
+// managed by the launcher.
+func StoreApp(path string) bool {
+	return strings.Contains(strings.ToLower(strings.ReplaceAll(path, `\`, "/")), "/windowsapps/")
+}
+
+// ErrStoreApp explains why a Store app cannot be used.
+const ErrStoreApp = "这是微软商店应用（例如 Claude 桌面版），不是命令行程序，启动器无法接管它的网络。Claude Code 请安装官方命令行版：在 PowerShell 运行 irm https://claude.ai/install.ps1 | iex，装好后的路径是 %USERPROFILE%\\.local\\bin\\claude.exe"
+
 func first(paths ...string) string {
 	for _, p := range paths {
-		if p != "" && fileExists(p) {
+		if p != "" && !StoreApp(p) && fileExists(p) {
 			return p
 		}
 	}
