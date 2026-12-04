@@ -89,6 +89,7 @@ label.chk{display:flex;gap:8px;align-items:center;cursor:pointer}
     <button data-page="programs">程序</button>
     <button data-page="browser">AI 浏览器</button>
     <button data-page="logs">日志</button>
+    <button data-page="feedback">反馈问题</button>
     <button data-page="settings">设置</button>
     <div class="spacer"></div>
     <div class="ver" id="ver"></div>
@@ -192,6 +193,20 @@ label.chk{display:flex;gap:8px;align-items:center;cursor:pointer}
       <div class="card"><div class="log" id="log"></div></div>
     </section>
 
+    <!-- 反馈 -->
+    <section id="page-feedback" class="hidden">
+      <h1>反馈问题</h1>
+      <p class="lead">描述你遇到的问题。可以附带最近的运行日志和检测结果，方便我们排查（会去掉电脑用户名和链接里的参数）。</p>
+      <div class="card">
+        <div class="faint">问题描述</div>
+        <textarea id="fbContent" rows="6" style="width:100%;margin:6px 0 12px;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--ink);font:inherit;resize:vertical" placeholder="例如：点检测并启动后提示目标服务 403"></textarea>
+        <div class="faint">联系方式（可选：邮箱 / Telegram）</div>
+        <input type="text" id="fbContact" style="margin:6px 0 12px">
+        <label class="chk" style="margin-bottom:14px"><input type="checkbox" id="fbLogs" checked> 附带运行日志和检测结果</label>
+        <div class="row"><button class="btn primary" id="fbSend">提交</button><span id="fbStatus" class="muted"></span></div>
+      </div>
+    </section>
+
     <!-- 设置 -->
     <section id="page-settings" class="hidden">
       <h1>设置</h1>
@@ -203,6 +218,11 @@ label.chk{display:flex;gap:8px;align-items:center;cursor:pointer}
           </div>
         </div>
         <label class="chk"><input type="checkbox" id="sTZ"> 命令行程序的时区跟随出口 IP（只影响启动的程序，不改系统时区）</label>
+      </div>
+      <div class="card">
+        <h2>使用数据</h2>
+        <label class="chk"><input type="checkbox" id="sTel"> 发送匿名使用数据，帮助改进启动器</label>
+        <p class="faint" style="margin:8px 0 0" id="sTelNote">内容包括：检测结果（不含程序路径和本机 IP）、会话时长和结束原因、访问过的服务域名、版本和系统信息。不包括项目内容、账号或对话。设备编号是随机生成的。</p>
       </div>
       <div class="card">
         <h2>KoyunVPN 连接信息</h2>
@@ -288,10 +308,15 @@ $('#cSave').onclick=async()=>{
 };
 
 async function loadSettings(){
+  const t=await call('kTelemetry');
+  $('#sTel').checked=t.on;$('#sTel').disabled=!t.available;
+  if(!t.available)$('#sTelNote').textContent='这个版本没有内置数据服务器，不会发送任何数据。';
   const s=await call('kSettings');
   $('#sLang').value=s.lang;$('#sTZ').checked=s.followTZ;$('#sAPI').value=s.apiPath||'';$('#sAPIDefault').textContent='默认：'+s.apiDefault;
 }
 $('#sSave').onclick=async()=>{await call('kSaveSettings',$('#sLang').value,$('#sTZ').checked,$('#sAPI').value.trim());toast('已保存')};
+$('#sTel').onchange=()=>call('kSetTelemetry',$('#sTel').checked);
+$('#fbSend').onclick=async()=>{await call('kFeedback',$('#fbContent').value,$('#fbContact').value,$('#fbLogs').checked)};
 
 const ICON={ok:'✓',warn:'!',fail:'✕'};
 function fmtDur(ms){const s=Math.floor(ms/1000);return `${Math.floor(s/3600)}:${String(Math.floor(s%3600/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`}
@@ -332,6 +357,11 @@ function render(st){
   const logEl=$('#log'),atBottom=logEl.scrollTop+logEl.clientHeight>=logEl.scrollHeight-10;
   logEl.innerHTML=st.logs.map(l=>`<div class="${l.level}">${new Date(l.t).toLocaleTimeString()}  ${esc(l.msg)}</div>`).join('');
   if(atBottom)logEl.scrollTop=logEl.scrollHeight;
+  const fb=st.feedback;
+  $('#fbStatus').textContent=fb==='sending'?'正在发送…':fb==='ok'?'已收到您的反馈，谢谢！':(fb||'');
+  $('#fbSend').toggleAttribute('disabled',fb==='sending');
+  if(fb==='ok'&&$('#fbContent').value&&!render._fbDone){$('#fbContent').value='';render._fbDone=true}
+  if(fb!=='ok')render._fbDone=false;
   if(st.recent)$('#recent').innerHTML=st.recent.map(d=>`<option value="${esc(d)}">`).join('');
 }
 

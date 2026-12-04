@@ -18,6 +18,7 @@ import (
 	"github.com/xiaofujie369/koyun-ai-launcher/internal/proc"
 	"github.com/xiaofujie369/koyun-ai-launcher/internal/profile"
 	"github.com/xiaofujie369/koyun-ai-launcher/internal/relay"
+	"github.com/xiaofujie369/koyun-ai-launcher/internal/report"
 )
 
 type Phase string
@@ -63,6 +64,7 @@ type View struct {
 	Hosts       []relay.HostStat `json:"hosts"`
 	Logs        []LogLine        `json:"logs"`
 	Recent      []string         `json:"recent"`
+	Feedback    string           `json:"feedback"` // "", "sending", "ok", or an error message
 }
 
 type session struct {
@@ -73,11 +75,14 @@ type session struct {
 	relay   *relay.Relay
 	group   *proc.Group
 	exitIP  string
+	country string
 	tz      string
+	started time.Time
 	cancel  context.CancelFunc
 }
 
 type App struct {
+	rep  *report.Reporter // nil: reporting not built in
 	mu   sync.Mutex
 	cfg  *Config
 	view View
@@ -86,10 +91,21 @@ type App struct {
 	busy bool
 }
 
-func New(cfg *Config) *App {
-	a := &App{cfg: cfg, view: View{Phase: Idle}}
+func New(cfg *Config, rep *report.Reporter) *App {
+	a := &App{cfg: cfg, rep: rep, view: View{Phase: Idle}}
+	if rep != nil {
+		rep.SetEnabled(!cfg.NoTelemetry)
+		go rep.Run()
+		rep.Event("launcher_start", nil)
+	}
 	go a.pollKoyun()
 	return a
+}
+
+func (a *App) event(typ string, data map[string]any) {
+	if a.rep != nil {
+		a.rep.Event(typ, data)
+	}
 }
 
 func (a *App) Config() *Config { return a.cfg }
@@ -166,6 +182,9 @@ func (a *App) koyunStatus() KoyunView {
 	if err != nil {
 		return KoyunView{Error: "KoyunVPN 未连接"}
 	}
+	if a.rep != nil {
+		a.rep.SetCoreVersion(ver)
+	}
 	node, err := c.CurrentNode(ctx)
 	if err != nil {
 		return KoyunView{Connected: true, Version: ver, Error: err.Error()}
@@ -209,7 +228,9 @@ func (a *App) run(p profile.Profile, project string, launch bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
 	a.log("info", "开始检测：%s", p.Name)
+	began := time.Now()
 	s, rep, err := a.prepare(ctx, p, project)
+	a.event("check_done", checkEvent(p, launch, s, rep, err, time.Since(began)))
 	a.mu.Lock()
 	a.view.Report = rep
 	if s != nil {
@@ -236,6 +257,7 @@ func (a *App) run(p profile.Profile, project string, launch bool) {
 	if err := a.start(s, project); err != nil {
 		s.relay.Close()
 		a.log("error", "%v", err)
+		a.event("launcher_error", map[string]any{"where": "start:" + profileKey(p), "error": report.Scrub(err.Error())})
 		a.setIdle()
 		return
 	}
@@ -260,14 +282,14 @@ func (a *App) prepare(ctx context.Context, p profile.Profile, project string) (*
 	if err != nil {
 		return nil, nil, err
 	}
-	s := &session{profile: p, info: info, client: client, node: node, relay: r}
+	s := &session{profile: p, info: info, client: client, node: node, relay: r, started: time.Now()}
 
 	var target *check.Target
 	if p.CheckURL != "" {
 		target = &check.Target{URL: p.CheckURL, Headers: p.CheckHeaders, OKCodes: p.OKCodes}
 	}
 	rep := check.Run(ctx, r.URL(), target)
-	s.exitIP = rep.ExitIP
+	s.exitIP, s.country = rep.ExitIP, rep.Country
 	a.mu.Lock()
 	followTZ := a.cfg.FollowTZ
 	a.mu.Unlock()
@@ -330,6 +352,7 @@ func (a *App) start(s *session, project string) error {
 		group.Kill()
 		return err
 	}
+	protected := p.Kind == profile.KindCLI && profile.Protectable(exe) && fw.Exists(exe)
 	ctx, cancel := context.WithCancel(context.Background())
 	s.cancel = cancel
 	a.mu.Lock()
@@ -337,7 +360,7 @@ func (a *App) start(s *session, project string) error {
 	a.busy = false
 	a.view.Phase = Running
 	a.view.StartedAt = time.Now().UnixMilli()
-	a.view.Protected = p.Kind == profile.KindCLI && profile.Protectable(exe) && fw.Exists(exe)
+	a.view.Protected = protected
 	if p.NeedsProject {
 		a.cfg.Projects[p.ID] = project
 		a.cfg.addRecent(project)
@@ -345,6 +368,11 @@ func (a *App) start(s *session, project string) error {
 	a.cfg.Save()
 	a.mu.Unlock()
 	a.log("ok", "已启动 %s（出口 %s）", p.Name, s.exitIP)
+	s.started = time.Now()
+	a.event("session_start", map[string]any{
+		"profile": profileKey(p), "node": s.node.Tag, "country": s.country,
+		"timezone": s.tz, "protected": protected,
+	})
 	go a.guard(ctx, s)
 	return nil
 }
@@ -417,8 +445,13 @@ func (a *App) end(s *session, reason string, ok bool) {
 	if s.cancel != nil {
 		s.cancel()
 	}
+	hosts := s.relay.Hosts(20)
 	s.relay.Close()
 	s.group.Kill()
+	a.event("session_end", map[string]any{
+		"profile": profileKey(s.profile), "node": s.node.Tag, "reason": reason, "ok": ok,
+		"duration_s": int(time.Since(s.started).Seconds()), "hosts": hosts,
+	})
 	a.mu.Lock()
 	a.view.Phase = Idle
 	a.view.EndReason, a.view.EndOK = reason, ok

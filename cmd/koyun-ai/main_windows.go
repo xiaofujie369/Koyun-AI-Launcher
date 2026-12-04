@@ -1,9 +1,11 @@
 package main
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	webview2 "github.com/jchv/go-webview2"
 	"github.com/sqweek/dialog"
@@ -11,10 +13,16 @@ import (
 
 	"github.com/xiaofujie369/koyun-ai-launcher/internal/app"
 	"github.com/xiaofujie369/koyun-ai-launcher/internal/fw"
+	"github.com/xiaofujie369/koyun-ai-launcher/internal/report"
 	"github.com/xiaofujie369/koyun-ai-launcher/ui"
 )
 
-var version = "dev"
+// Set with -ldflags -X at release builds (GitHub Secrets); empty = no reporting.
+var (
+	version  = "dev"
+	statsURL = ""
+	statsKey = ""
+)
 
 func main() {
 	// Elevated helper: koyun-ai.exe --fw add|remove <exe>
@@ -38,8 +46,14 @@ func main() {
 		return
 	}
 
-	core := app.New(app.LoadConfig())
-	defer core.Shutdown()
+	rep := report.New(statsURL, statsKey, app.DataDir(), version)
+	core := app.New(app.LoadConfig(), rep)
+	defer func() {
+		core.Shutdown()
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		rep.Flush(ctx)
+	}()
 
 	w := webview2.NewWithOptions(webview2.WebViewOptions{
 		DataPath:  filepath.Join(app.DataDir(), "webview"),
@@ -68,6 +82,12 @@ func main() {
 	w.Bind("kDeleteProfile", core.DeleteCustom)
 	w.Bind("kSettings", core.Settings)
 	w.Bind("kSaveSettings", core.SaveSettings)
+	w.Bind("kFeedback", core.SendFeedback)
+	w.Bind("kTelemetry", func() map[string]bool {
+		available, on := core.Telemetry()
+		return map[string]bool{"available": available, "on": on}
+	})
+	w.Bind("kSetTelemetry", core.SetTelemetry)
 	w.Bind("kPickFolder", func() string {
 		dir, err := dialog.Directory().Title("选择项目文件夹").Browse()
 		if err != nil {

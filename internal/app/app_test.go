@@ -1,6 +1,8 @@
 package app
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -10,6 +12,7 @@ import (
 
 	"github.com/xiaofujie369/koyun-ai-launcher/internal/check"
 	"github.com/xiaofujie369/koyun-ai-launcher/internal/profile"
+	"github.com/xiaofujie369/koyun-ai-launcher/internal/report"
 	"github.com/xiaofujie369/koyun-ai-launcher/internal/testkit"
 )
 
@@ -30,6 +33,8 @@ func setup(t *testing.T) (*testkit.Koyun, *App, string) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("LOCALAPPDATA", t.TempDir())
 	k := testkit.Start(t)
+	events := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	t.Cleanup(events.Close)
 	envFile := filepath.Join(t.TempDir(), "env.txt")
 	cfg := &Config{APIPath: k.APIPath, Lang: "en-US", FollowTZ: true, Projects: map[string]string{}, ExePaths: map[string]string{}}
 	exe, args := "/bin/sh", []string{"-c", "env > " + envFile + "; sleep 300"}
@@ -43,7 +48,8 @@ func setup(t *testing.T) (*testkit.Koyun, *App, string) {
 		CheckURL: "https://api.anthropic.com/v1/models", CheckHeaders: map[string]string{"anthropic-version": "2023-06-01"},
 		OKCodes: []int{200, 401},
 	}}
-	a := &App{cfg: cfg, view: View{Phase: Idle}}
+	a := &App{cfg: cfg, view: View{Phase: Idle}, rep: report.New(events.URL, "k", t.TempDir(), "test")}
+	a.rep.SetEnabled(true)
 	return k, a, envFile
 }
 
@@ -104,6 +110,20 @@ func TestLaunchAndReconnectEndsSession(t *testing.T) {
 	time.Sleep(200 * time.Millisecond)
 	if alive(pid) {
 		t.Fatal("program still running after session end")
+	}
+	var types []string
+	for _, e := range a.rep.Pending() {
+		types = append(types, e.Type)
+		if e.Type == "check_done" {
+			for _, it := range e.Data["items"].([]map[string]string) {
+				if it["id"] == "exe" && it["detail"] != "" {
+					t.Error("program path reported")
+				}
+			}
+		}
+	}
+	if strings.Join(types, ",") != "check_done,session_start,session_end" {
+		t.Fatalf("events: %v", types)
 	}
 }
 

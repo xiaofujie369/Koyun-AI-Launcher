@@ -50,10 +50,13 @@ jobs:
       - uses: actions/setup-go@v6
         with: { go-version-file: go.mod }
       - name: build
+        env:
+          STATS_URL: ${{ secrets.KOYUN_STATS }}
+          STATS_KEY: ${{ secrets.KOYUN_STATS_KEY }}
         run: |
           VERSION=${GITHUB_REF_NAME#v}
           [[ "$GITHUB_REF" == refs/tags/* ]] || VERSION=0.0.0-dev.${GITHUB_SHA::7}
-          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-H windowsgui -s -w -X main.version=$VERSION" -o dist/KoyunAI.exe ./cmd/koyun-ai
+          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-H windowsgui -s -w -X main.version=$VERSION -X main.statsURL=$STATS_URL -X main.statsKey=$STATS_KEY" -o dist/KoyunAI.exe ./cmd/koyun-ai
           cd dist && zip -q KoyunAI-$VERSION-windows-x64.zip KoyunAI.exe && sha256sum *.zip KoyunAI.exe > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with: { name: KoyunAI-windows, path: dist/ }
